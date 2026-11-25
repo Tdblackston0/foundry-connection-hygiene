@@ -1,47 +1,26 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    [Parameter(Mandatory)]
+    [string] $SubscriptionId,
     [string] $OutputPath = './reports'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
-function Invoke-HygieneRest ([Parameter(Mandatory)][string]$Uri, [Parameter(Mandatory)][string]$ResourceUrl) {
-    for ($attempt = 0; $attempt -le 3; $attempt++) {
-        $rawTok = (Get-AzAccessToken -ResourceUrl $ResourceUrl -AsSecureString).Token
-        $tok = if ($rawTok -is [securestring]) { $rawTok } else { ConvertTo-SecureString ([string]$rawTok) -AsPlainText -Force }
-        try { return Invoke-RestMethod -Uri $Uri -Method Get -Authentication Bearer -Token $tok -TimeoutSec 60 -ErrorAction Stop }
-        catch {
-            $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
-            if ($status -in @(429, 500, 502, 503, 504) -and $attempt -lt 3) { Start-Sleep -Seconds ([math]::Pow(2, $attempt + 1)); continue }
-            throw
-        }
-    }
-}
-
-function Get-HygienePagedList ([string]$Uri, [string]$ResourceUrl) {
-    $items = [System.Collections.Generic.List[object]]::new(); $next = $Uri
-    while ($next) {
-        $page = Invoke-HygieneRest -Uri $next -ResourceUrl $ResourceUrl
-        foreach ($it in @(if ($page.PSObject.Properties['value']) { $page.value } else { @() })) { if ($null -ne $it) { $items.Add($it) } }
-        $next = if ($page.PSObject.Properties['nextLink'] -and $page.nextLink) { [uri]::new([uri]$Uri, [string]$page.nextLink).AbsoluteUri } else { $null }
-    }
-    return $items.ToArray()
-}
+. (Join-Path $PSScriptRoot 'HygieneCommon.ps1')
 
 $armScope = 'https://management.azure.com/'
-$connScript   = Join-Path $PSScriptRoot 'Get-FoundryConnectionInventory.ps1'
+$connScript = Join-Path $PSScriptRoot 'Get-FoundryConnectionInventory.ps1'
 $searchScript = Join-Path $PSScriptRoot 'Get-SearchKnowledgeLeftovers.ps1'
 
 $scanDir = Join-Path $OutputPath ("scan-{0}" -f [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
 [void](New-Item -ItemType Directory -Path $scanDir -Force)
 
-$cogAccounts    = @(Get-HygienePagedList -Uri "https://management.azure.com/subscriptions/$SubscriptionId/providers/Microsoft.CognitiveServices/accounts?api-version=2025-06-01" -ResourceUrl $armScope)
+$cogAccounts = @(Get-HygienePagedList -Uri "https://management.azure.com/subscriptions/$SubscriptionId/providers/Microsoft.CognitiveServices/accounts?api-version=2025-06-01" -ResourceUrl $armScope)
 $searchServices = @(Get-HygienePagedList -Uri "https://management.azure.com/subscriptions/$SubscriptionId/providers/Microsoft.Search/searchServices?api-version=2025-05-01" -ResourceUrl $armScope)
 
-$accountLines    = [System.Collections.Generic.List[string]]::new()
-$searchLines     = [System.Collections.Generic.List[string]]::new()
+$accountLines = [System.Collections.Generic.List[string]]::new()
+$searchLines = [System.Collections.Generic.List[string]]::new()
 $skippedOrFailed = [System.Collections.Generic.List[string]]::new()
 
 foreach ($acct in $cogAccounts) {
@@ -76,9 +55,15 @@ foreach ($srch in $searchServices) {
     }
 }
 
-if (-not $accountLines.Count)    { $accountLines.Add('- _None_') }
-if (-not $searchLines.Count)     { $searchLines.Add('- _None_') }
-if (-not $skippedOrFailed.Count) { $skippedOrFailed.Add('- _None_') }
+if (-not $accountLines.Count) {
+    $accountLines.Add('- _None_')
+}
+if (-not $searchLines.Count) {
+    $searchLines.Add('- _None_')
+}
+if (-not $skippedOrFailed.Count) {
+    $skippedOrFailed.Add('- _None_')
+}
 
 $summaryLines = @(
     "# Foundry hygiene subscription scan: $SubscriptionId",

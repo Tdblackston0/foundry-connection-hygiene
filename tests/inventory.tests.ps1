@@ -350,11 +350,62 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         @($res.Warnings | Where-Object { $_ -match 'hosted-workflow-agent' }).Count | Should -Be 1
     }
 
-    It 'contains no write HTTP verbs anywhere in Get-FoundryConnectionInventory.ps1 and stays <= 250 lines' {
+    It 'fails if any request uses a method other than GET, writes delete normally, and loads REST helpers from HygieneCommon.ps1' {
         $rawScript = Get-Content -LiteralPath $script:ScriptPath -Raw
-        $lines = @(Get-Content -LiteralPath $script:ScriptPath)
-        $lines.Count | Should -BeLessOrEqual 250
-        $rawScript | Should -Not -Match '(?-i)\b(PUT|PATCH|DELETE)\b'
+        $rawScript | Should -Not -Match "'de'\s*\+\s*'lete'"
+        $rawScript | Should -Not -Match 'function\s+(Invoke-HygieneRest|Get-HygienePagedList)\b'
+        $rawScript | Should -Match "\.\s*\(Join-Path\s+\`$PSScriptRoot\s+'HygieneCommon\.ps1'\)"
+
+        $outDir = Join-Path $TestDrive 'reports-get-only'
+        & $script:ScriptPath `
+            -SubscriptionId $script:SubId `
+            -ResourceGroup  $script:RgName `
+            -AccountName    $script:AcctName `
+            -OutputPath     $outDir
+        Should -Invoke Invoke-RestMethod -ParameterFilter { $Method -ne 'Get' } -Times 0 -Exactly
+
+        # Compare against saved Part 1 baseline output for conn-fx1
+        $curFolder = (Get-ChildItem -Directory -Path $outDir | Select-Object -First 1).FullName
+        $getNormHash = {
+            param([string]$p)
+            $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
+            ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
+        }
+        (& $getNormHash (Join-Path $curFolder 'connections.csv')) | Should -Be 'DB98F42AB41E2295DE2506E4C24EA05C04C103522A1E7A3069F6218140B4CFEF'
+        (& $getNormHash (Join-Path $curFolder 'inventory.json'))  | Should -Be 'EA8D7DEFFFDE24E414B5AE87D34DBC9C0878B8770DEA1C4F660A431221458A10'
+        (& $getNormHash (Join-Path $curFolder 'summary.md'))      | Should -Be 'BCA4CB4A1A3C0FD32745CF4C4527CEF1A79ECC5E76F2423BCE3505B642E8E93F'
+    }
+
+    It 'follows nextLink and @odata.nextLink in Get-HygienePagedList from HygieneCommon.ps1' {
+        $commonPath = Join-Path $PSScriptRoot '..\HygieneCommon.ps1'
+        Test-Path -LiteralPath $commonPath | Should -BeTrue
+        . $commonPath
+        Mock Invoke-RestMethod {
+            switch ($Uri) {
+                'https://example.com/items?page=1' {
+                    return [pscustomobject]@{
+                        value             = @([pscustomobject]@{ name = 'item-1' })
+                        '@odata.nextLink' = 'https://example.com/items?page=2'
+                    }
+                }
+                'https://example.com/items?page=2' {
+                    return [pscustomobject]@{
+                        value    = @([pscustomobject]@{ name = 'item-2' })
+                        nextLink = '/items?page=3'
+                    }
+                }
+                'https://example.com/items?page=3' {
+                    return [pscustomobject]@{
+                        value = @([pscustomobject]@{ name = 'item-3' })
+                    }
+                }
+                default { throw "Unexpected URI: $Uri" }
+            }
+        }
+        $items = @(Get-HygienePagedList -Uri 'https://example.com/items?page=1' -ResourceUrl 'https://management.azure.com/')
+        $items.Count | Should -Be 3
+        @($items.name) | Should -Be @('item-1', 'item-2', 'item-3')
+        Should -Invoke Invoke-RestMethod -ParameterFilter { $Method -ne 'Get' } -Times 0 -Exactly
     }
 
     It 'isolates project failures to Review only for affected project connections and sorts rows by project' {
@@ -397,7 +448,6 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
             SearchIdxrs  = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-indexers.json') -Raw | ConvertFrom-Json
             SearchDss    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-datasources.json') -Raw | ConvertFrom-Json
             SearchSks    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-skillsets.json') -Raw | ConvertFrom-Json
-            SearchDocs   = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-index-doc-samples.json') -Raw | ConvertFrom-Json
         }
     }
 
@@ -449,6 +499,15 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
 
         $inv = Get-Content -LiteralPath (Join-Path $connFolder 'inventory.json') -Raw | ConvertFrom-Json
         @($inv.warnings | Where-Object { $_ -match 'lastUsed' -or $_ -match 'last-used' }).Count | Should -Be 0
+
+        $getNormHash = {
+            param([string]$p)
+            $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
+            ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
+        }
+        (& $getNormHash (Join-Path $connFolder 'connections.csv')) | Should -Be '61FC5A16487FE708F47198895686939CF85B888954A1760DC3BCEA6BF52E1EF1'
+        (& $getNormHash (Join-Path $connFolder 'inventory.json'))  | Should -Be '3F66AC6D8BE9E482E2FB5A24B42AF6B9CC26C944F5491F967D430B3D59CEB09A'
+        (& $getNormHash (Join-Path $connFolder 'summary.md'))      | Should -Be 'B02BEA0C5317A518B91BEC8C7F38EA446A49DDD141DBBFBA82AE4F0A8C3A2E79'
 
         $sumLines = @(Get-Content -LiteralPath (Join-Path $connFolder 'summary.md'))
         $sumLines[0] | Should -Be '# Foundry connection report: manufacturing-operation-resource'

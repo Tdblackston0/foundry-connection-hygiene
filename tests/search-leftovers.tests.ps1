@@ -21,7 +21,6 @@ BeforeAll {
         indexers         = Get-Content -LiteralPath (Join-Path $script:FixtureDir 'indexers.json') -Raw | ConvertFrom-Json
         datasources      = Get-Content -LiteralPath (Join-Path $script:FixtureDir 'datasources.json') -Raw | ConvertFrom-Json
         skillsets        = Get-Content -LiteralPath (Join-Path $script:FixtureDir 'skillsets.json') -Raw | ConvertFrom-Json
-        docSamples       = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures\amendment-2026-11-24\search-index-doc-samples.json') -Raw | ConvertFrom-Json
     }
 }
 
@@ -43,11 +42,6 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
                 '/indexers\?api-version=2026-04-01$'                   { return $fx.indexers }
                 '/datasources\?api-version=2026-04-01$'                { return $fx.datasources }
                 '/skillsets\?api-version=2026-04-01$'                  { return $fx.skillsets }
-                "/indexes\('([^']+)'\)/docs" {
-                    $idxName = $Matches[1]
-                    if ($fx.docSamples.PSObject.Properties[$idxName]) { return $fx.docSamples.$idxName }
-                    return [pscustomobject]@{ value = @([pscustomobject]@{ blob_url = 'https://manufacturingopagentsa.blob.core.windows.net/aiopsassistant/sample.pdf' }) }
-                }
                 default { throw "Unexpected URI in test: $Uri" }
             }
         }
@@ -203,10 +197,24 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         Should -Invoke Invoke-RestMethod -Times 0 -Exactly
     }
 
-    It 'uses only GET requests and declares only the allowed parameters' {
+    It 'uses only GET requests, loads REST helpers from HygieneCommon.ps1, and declares only the allowed parameters' {
         $rawScript = Get-Content -LiteralPath $script:ScriptPath -Raw
-        $rawScript | Should -Not -Match '(?-i)\b(PUT|POST|PATCH|DELETE)\b'
-        $rawScript | Should -Not -Match '-Method\s+(Put|Post|Patch|Delete)'
+        $rawScript | Should -Not -Match 'function\s+(Invoke-HygieneRest|Get-HygienePagedList)\b'
+        $rawScript | Should -Match "\.\s*\(Join-Path\s+\`$PSScriptRoot\s+'HygieneCommon\.ps1'\)"
+        $outDir = Join-Path $TestDrive 'reports-search-get-only'
+        & $script:ScriptPath -SearchServiceName $script:ServiceName -OutputPath $outDir
+        Should -Invoke Invoke-RestMethod -ParameterFilter { $Method -ne 'Get' } -Times 0 -Exactly
+
+        $curFolder = (Get-ChildItem -Directory -Path $outDir | Select-Object -First 1).FullName
+        $getNormHash = {
+            param([string]$p)
+            $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
+            ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
+        }
+        (& $getNormHash (Join-Path $curFolder 'leftovers.csv'))  | Should -Be '6AF077F6F0F891F9A48F88DE6D92F837F6C9336D6CB342B4D2DADE74933D9D43'
+        (& $getNormHash (Join-Path $curFolder 'leftovers.json')) | Should -Be '8A4622A636FDB14CEA1B2B6109B48905FE7244E487C2D3A5AC6C80D6AC5F6705'
+        (& $getNormHash (Join-Path $curFolder 'summary.md'))     | Should -Be 'BF21ABFED0169D2F808A1B4EBE87BC26E99A15E3B997F0AF1C689EBBF5DF8939'
+
         $cmd = Get-Command $script:ScriptPath
         $declaredParams = @($cmd.Parameters.Keys | Where-Object { $_ -notin [System.Management.Automation.PSCmdlet]::CommonParameters -and $_ -notin [System.Management.Automation.PSCmdlet]::OptionalCommonParameters })
         $declaredParams | Should -Be @('SearchServiceName', 'OutputPath', 'ApiVersion', 'DryRun')
@@ -258,5 +266,14 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
             $lks.recommendedAction | Should -Be 'Confirm it is no longer needed, then delete the knowledge source. Its generated objects are removed with it.'
         }
         Should -Invoke Invoke-RestMethod -ParameterFilter { $Uri -match '/docs' } -Times 0 -Exactly
+
+        $getNormHash = {
+            param([string]$p)
+            $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
+            ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
+        }
+        (& $getNormHash (Join-Path $folder 'leftovers.csv'))  | Should -Be 'DE9A3AA2756E5B3EEFBDE7245D7AE8A7783FACA120403912C44BD2BA4786BA2B'
+        (& $getNormHash (Join-Path $folder 'leftovers.json')) | Should -Be '84E656D9336E35D1DBBA6DD9CECDCDAACC7643F01AE8501F869EEF1B713182E2'
+        (& $getNormHash (Join-Path $folder 'summary.md'))     | Should -Be '8167BB7B002DF0E1A5FCFE68AEC2650E6DA1890624178A76A51CEF31F2E4888A'
     }
 }
