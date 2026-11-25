@@ -1,0 +1,14 @@
+{
+  "@odata.context": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#indexes(name)",
+  "value": [
+    {
+      "name": "ks-azureblob-637-index"
+    },
+    {
+      "name": "ks-azureblob-948-index"
+    },
+    {
+      "name": "ks-azureblob-998-index"
+    }
+  ]
+}

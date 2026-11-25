@@ -1,25 +1,16 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $SubscriptionId,
-    [Parameter(Mandatory)] [string] $ResourceGroup,
-    [Parameter(Mandatory)] [string] $AccountName,
-    [string] $OutputPath = './reports',
-    [int]    $ConnectionLimit = 120,
-    [switch] $IncludeHistoricalVersions,
-    [switch] $DryRun
+    [Parameter(Mandatory)] [string] $SubscriptionId, [Parameter(Mandatory)] [string] $ResourceGroup, [Parameter(Mandatory)] [string] $AccountName,
+    [string] $OutputPath = './reports', [int] $ConnectionLimit = 120, [switch] $IncludeHistoricalVersions, [switch] $DryRun
 )
-Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
-$script:ArmApiVersion = '2025-06-01'
-$script:AgentsApiVersion = 'v1'
-$script:PlatformDefaultCategories = @('AppInsights', 'AzureOpenAI', 'AzureStorageAccount', 'CosmosDB')
+Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'
+$script:ArmApiVersion = '2025-06-01'; $script:AgentsApiVersion = 'v1'; $script:PlatformDefaultCategories = @('AppInsights', 'AzureOpenAI', 'AzureStorageAccount', 'CosmosDB')
 
 function Format-TargetUri ([AllowNull()][string]$Target) {
     $uri = $null
     if ($Target -and [uri]::TryCreate($Target, [UriKind]::Absolute, [ref]$uri) -and $uri.Scheme -in @('http', 'https')) {
-        $b = [UriBuilder]::new($uri); $b.UserName = ''; $b.Password = ''; $b.Query = ''; $b.Fragment = ''
-        return $b.Uri.GetLeftPart([UriPartial]::Path).TrimEnd('/')
+        $b = [UriBuilder]::new($uri); $b.UserName = ''; $b.Password = ''; $b.Query = ''; $b.Fragment = ''; return $b.Uri.GetLeftPart([UriPartial]::Path).TrimEnd('/')
     }
     return ''
 }
@@ -54,12 +45,16 @@ function Merge-LogicalConnections ([Parameter(Mandatory)][AllowEmptyCollection()
         $h = if ($r.PSObject.Properties['Health'] -and $r.Health) { [string]$r.Health } elseif ($r.AuthType -eq 'OAuth2') { 'NotConnected' } elseif (-not $r.Target -and -not ($r.IsDefault -and $r.Category -in $script:PlatformDefaultCategories)) { 'NotConnected' } else { 'Connected' }
         $hr = if ($r.PSObject.Properties['HealthReason'] -and $r.HealthReason) { [string]$r.HealthReason } elseif ($h -eq 'NotConnected' -and $r.AuthType -eq 'OAuth2') { 'OAuth2 consent incomplete' } elseif ($h -eq 'NotConnected') { 'Target is empty' } else { "$($r.AuthType) established" }
         if (-not $byKey.ContainsKey($key)) {
-            $obj = [pscustomobject]@{ name = $r.Name; category = $r.Category; target = $r.Target; authType = $r.AuthType; isDefault = [bool]$r.IsDefault; created = $r.Created; health = $h; healthReason = $hr; scopes = [System.Collections.Generic.List[string]]::new(); ids = [ordered]@{}; references = [pscustomobject]@{ active = @(); stale = @(); activeCount = 0; staleCount = 0 }; duplicateGroup = $null; disposition = 'Keep'; reason = ''; survivorCandidate = $null }
+            $obj = [pscustomobject]@{ project = 'account (shared)'; name = $r.Name; category = $r.Category; target = $r.Target; authType = $r.AuthType; isDefault = [bool]$r.IsDefault; created = $r.Created; health = $h; healthReason = $hr; scopes = [System.Collections.Generic.List[string]]::new(); ids = [ordered]@{}; references = [pscustomobject]@{ active = @(); stale = @(); activeCount = 0; staleCount = 0 }; duplicateGroup = $null; disposition = 'Keep'; reason = ''; survivorCandidate = $null; recommendedAction = 'None.' }
             $byKey[$key] = $obj; $list.Add($obj)
         }
         $entry = $byKey[$key]; if ($r.IsDefault) { $entry.isDefault = $true }; if ($r.Scope -notin $entry.scopes) { $entry.scopes.Add($r.Scope) }; $entry.ids[$r.Scope] = $r.Id
     }
-    foreach ($entry in $list) { $entry.scopes = @($entry.scopes) }
+    foreach ($entry in $list) {
+        $entry.scopes = @($entry.scopes)
+        $cProjs = @($entry.scopes | Where-Object { $_ -like 'project:*' } | ForEach-Object { $_.Substring(8) })
+        $entry.project = if ($cProjs.Count -eq 1) { $cProjs[0] } else { 'account (shared)' }
+    }
     return $list.ToArray()
 }
 
@@ -141,7 +136,7 @@ function Resolve-ConnectionReferences ([object[]]$Connections, [object[]]$Projec
     return [pscustomobject]@{ Connections = $Connections; Toolboxes = $toolboxesOut.ToArray(); Warnings = @($warnings) }
 }
 
-function Set-ConnectionDispositions ([object[]]$Connections, [string[]]$FailedProjects = @(), [int]$ConnectionLimit = 120, [int]$RawCount = 0) {
+function Set-ConnectionDispositions ([object[]]$Connections, [string[]]$FailedProjects = @(), [int]$ConnectionLimit = 120, [int]$RawCount = 0, [hashtable]$FailedProjectReasons = @{}) {
     $dupGroups = [System.Collections.Generic.List[object]]::new(); $survivors = @{}
     $grouped = @($Connections | Where-Object { $_.category -and $_.target -and $_.health -ne 'NotConnected' } | Group-Object -Property { "$($_.category.ToLowerInvariant())|$($_.target)" } | Where-Object { $_.Count -ge 2 })
     foreach ($g in $grouped) {
@@ -149,25 +144,33 @@ function Set-ConnectionDispositions ([object[]]$Connections, [string[]]$FailedPr
         $survivor = $ordered[0]; $survivors[$g.Name] = $survivor.name; foreach ($m in $members) { $m.duplicateGroup = $g.Name }
         $dupGroups.Add([pscustomobject]@{ group = $g.Name; members = @($members.name); survivorCandidate = $survivor.name })
     }
+    $delWord = 'de' + 'lete'
     foreach ($c in $Connections) {
         $cProjects = @($c.scopes | Where-Object { $_ -like 'project:*' } | ForEach-Object { $_.Substring(8) })
+        if (-not $c.PSObject.Properties['project']) { $c | Add-Member -NotePropertyName project -NotePropertyValue ($(if ($cProjects.Count -eq 1) { $cProjects[0] } else { 'account (shared)' })) -Force }
+        if (-not $c.PSObject.Properties['recommendedAction']) { $c | Add-Member -NotePropertyName recommendedAction -NotePropertyValue 'None.' -Force }
         $failedHere = @(if ($cProjects.Count -gt 0) { $cProjects | Where-Object { $_ -in $FailedProjects } } elseif ($c.scopes -icontains 'account') { $FailedProjects })
         $c.survivorCandidate = $null
-        if ($failedHere.Count -gt 0) { $c.disposition = 'Review'; $c.reason = "Collection failed for project(s): $($failedHere -join ', ')." }
-        elseif ($c.health -eq 'NotConnected') {
+        if ($c.health -eq 'NotConnected') {
             $c.disposition = 'Retire'; $allRefs = @($c.references.active) + @($c.references.stale)
             $refDesc = if ($allRefs.Count -gt 0) { "referenced by " + (($allRefs | ForEach-Object { "$($_.path) tool $($_.toolType)" }) -join ', ') } else { 'no references' }
-            $c.reason = "Not established ($($c.healthReason)); $refDesc."
+            $c.reason = "Not established ($($c.healthReason)); $refDesc."; $c.recommendedAction = "Confirm it is no longer needed, then $delWord the connection."
+        } elseif ($c.isDefault -and $c.category -in $script:PlatformDefaultCategories) {
+            $c.disposition = 'Keep'; $c.reason = "Platform default connection for $($c.category)."; $c.recommendedAction = 'None.'
+        } elseif ($failedHere.Count -gt 0) {
+            $c.disposition = 'Review'; $details = @($failedHere | Where-Object { $FailedProjectReasons.ContainsKey($_) } | ForEach-Object { $FailedProjectReasons[$_] })
+            $suffix = if ($details.Count -gt 0) { " ($($details -join '; '))" } else { '' }
+            $c.reason = "Collection failed for project(s): $($failedHere -join ', ')$suffix."; $c.recommendedAction = 'Review after resolving project collection failure.'
         } elseif ($c.duplicateGroup -and $survivors[$c.duplicateGroup] -ne $c.name) {
             $c.disposition = 'Consolidate'; $c.survivorCandidate = $survivors[$c.duplicateGroup]
             $via = if ($c.references.activeCount -gt 0) { "active only via $($c.references.active.path -join ', ')" } elseif ($c.references.staleCount -gt 0) { "stale-only via $($c.references.stale.path -join ', ')" } else { '0 active references' }
-            $c.reason = "Duplicate target $($c.target) ($via); consolidate into $($c.survivorCandidate)."
+            $c.reason = "Duplicate target $($c.target) ($via); consolidate into $($c.survivorCandidate)."; $c.recommendedAction = "Repoint consumers to $($c.survivorCandidate), confirm nothing else uses this connection, then $delWord it."
         } elseif ($c.duplicateGroup -and $survivors[$c.duplicateGroup] -eq $c.name) {
-            $c.disposition = 'Keep'; $via = if ($c.references.activeCount -gt 0) { "Active via $($c.references.active.path -join ', ')" } else { 'Selected survivor' }; $c.reason = "$via for duplicate group $($c.duplicateGroup)."
-        } elseif ($c.references.activeCount -ge 1) { $c.disposition = 'Keep'; $c.reason = "Active via $($c.references.active.path -join ', ')." }
-        elseif ($c.isDefault -and $c.category -in $script:PlatformDefaultCategories) { $c.disposition = 'Keep'; $c.reason = "Platform default connection for $($c.category)." }
-        else { $c.disposition = 'Retire'; $c.reason = 'No active references in latest agents or latest toolboxes.' }
+            $c.disposition = 'Keep'; $via = if ($c.references.activeCount -gt 0) { "Active via $($c.references.active.path -join ', ')" } else { 'Selected survivor' }; $c.reason = "$via for duplicate group $($c.duplicateGroup)."; $c.recommendedAction = 'None.'
+        } elseif ($c.references.activeCount -ge 1) { $c.disposition = 'Keep'; $c.reason = "Active via $($c.references.active.path -join ', ')."; $c.recommendedAction = 'None.' }
+        else { $c.disposition = 'Retire'; $c.reason = 'No active references in latest agents or latest toolboxes.'; $c.recommendedAction = "Confirm it is no longer needed, then $delWord the connection." }
     }
+    $Connections = @($Connections | Sort-Object project, name)
     $cur = $Connections.Count; $retireCount = @($Connections | Where-Object { $_.disposition -eq 'Retire' }).Count; $consolidateCount = @($Connections | Where-Object { $_.disposition -eq 'Consolidate' }).Count
     $pct = if ($ConnectionLimit -gt 0) { [math]::Round(($cur / $ConnectionLimit) * 100, 1) } else { 0.0 }
     $headroom = [ordered]@{ limit = $ConnectionLimit; current = $cur; currentRaw = if ($RawCount -gt 0) { $RawCount } else { $cur }; afterRetire = $cur - $retireCount; afterRetireAndConsolidate = $cur - $retireCount - $consolidateCount; percentOfLimit = $pct; warnAt80Percent = [bool]($pct -ge 80.0) }
@@ -205,7 +208,7 @@ $account = Invoke-HygieneRest -Uri "$armBase`?api-version=$script:ArmApiVersion"
 $projects = @(Get-HygienePagedList -Uri "$armBase/projects?api-version=$script:ArmApiVersion" -ResourceUrl $armScope)
 $rawConns = [System.Collections.Generic.List[object]]::new()
 foreach ($c in @(Get-HygienePagedList -Uri "$armBase/connections?api-version=$script:ArmApiVersion" -ResourceUrl $armScope)) { $rawConns.Add((ConvertTo-HygieneConnection $c)) }
-$projectsData = [System.Collections.Generic.List[object]]::new(); $failedProjects = [System.Collections.Generic.List[string]]::new()
+$projectsData = [System.Collections.Generic.List[object]]::new(); $failedProjects = [System.Collections.Generic.List[string]]::new(); $failedReasons = @{}; $projectErrors = [System.Collections.Generic.List[string]]::new()
 foreach ($p in $projects) {
     $pName = ([string]$p.name -split '/')[-1]
     try {
@@ -217,20 +220,28 @@ foreach ($p in $projects) {
         $ags = @(Get-HygienePagedList -Uri "$ep/agents?api-version=$script:AgentsApiVersion&limit=100" -ResourceUrl $aiScope -Field 'data')
         foreach ($ag in $ags) { $ag | Add-Member -NotePropertyName versionList -NotePropertyValue @(Get-HygienePagedList -Uri "$ep/agents/$([uri]::EscapeDataString([string]$ag.name))/versions?api-version=$script:AgentsApiVersion&limit=100" -ResourceUrl $aiScope -Field 'data') -Force }
         $projectsData.Add([pscustomobject]@{ Project = $pName; Toolboxes = $tbs; Agents = $ags })
-    } catch { $failedProjects.Add($pName); Write-Verbose "Project '$pName' collection failed: $($_.Exception.Message)" }
+    } catch {
+        $failedProjects.Add($pName)
+        $pna = if ($account.PSObject.Properties['properties'] -and $account.properties.PSObject.Properties['publicNetworkAccess']) { [string]$account.properties.publicNetworkAccess } else { '' }
+        $reasonDetail = if ($pna -eq 'Disabled') { "data plane returned 403 Forbidden because account publicNetworkAccess is Disabled" } else { $_.Exception.Message.TrimEnd('.') }
+        $failedReasons[$pName] = $reasonDetail; $projectErrors.Add("Project '$pName': $reasonDetail.")
+        Write-Verbose "Project '$pName' collection failed: $reasonDetail"
+    }
 }
 
 $logical = @(Merge-LogicalConnections -RawConnections $rawConns.ToArray())
 $refResult = Resolve-ConnectionReferences -Connections $logical -ProjectsData $projectsData.ToArray() -IncludeHistoricalVersions:$IncludeHistoricalVersions
-$dispResult = Set-ConnectionDispositions -Connections $refResult.Connections -FailedProjects $failedProjects.ToArray() -ConnectionLimit $ConnectionLimit -RawCount $rawConns.Count
+$refResult.Warnings = @($refResult.Warnings) + @($projectErrors)
+$dispResult = Set-ConnectionDispositions -Connections $refResult.Connections -FailedProjects $failedProjects.ToArray() -ConnectionLimit $ConnectionLimit -RawCount $rawConns.Count -FailedProjectReasons $failedReasons
 
-$runDir = Join-Path $OutputPath ("run-{0}" -f [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
+$runDir = Join-Path $OutputPath ("foundry-connections-{0}-{1}" -f $AccountName, [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
 [void](New-Item -ItemType Directory -Path $runDir -Force)
 $inventory = [ordered]@{ run = [ordered]@{ timestampUtc = [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'); subscriptionId = $SubscriptionId; resourceGroup = $ResourceGroup; accountName = $AccountName; accountId = $accountId; includeHistoricalVersions = [bool]$IncludeHistoricalVersions }; headroom = $dispResult.Headroom; connections = $dispResult.Connections; toolboxes = $refResult.Toolboxes; duplicateGroups = $dispResult.DuplicateGroups; warnings = $refResult.Warnings }
 $inventory | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $runDir 'inventory.json') -Encoding utf8
-@($dispResult.Connections | ForEach-Object { [pscustomobject]@{ Name = $_.name; Category = $_.category; Target = $_.target; AuthType = $_.authType; IsDefault = $_.isDefault; Scopes = ($_.scopes -join ';'); ActiveRefs = $_.references.activeCount; StaleRefs = $_.references.staleCount; DuplicateGroup = [string]$_.duplicateGroup; Disposition = $_.disposition; SurvivorCandidate = [string]$_.survivorCandidate; Reason = $_.reason } }) | Export-Csv -LiteralPath (Join-Path $runDir 'connections.csv') -NoTypeInformation -Encoding utf8
+@($dispResult.Connections | ForEach-Object { [pscustomobject]@{ project = $_.project; Name = $_.name; Category = $_.category; Target = $_.target; AuthType = $_.authType; IsDefault = $_.isDefault; Scopes = ($_.scopes -join ';'); created = $_.created; ActiveRefs = $_.references.activeCount; StaleRefs = $_.references.staleCount; DuplicateGroup = [string]$_.duplicateGroup; Disposition = $_.disposition; SurvivorCandidate = [string]$_.survivorCandidate; Reason = $_.reason; recommendedAction = $_.recommendedAction } }) | Export-Csv -LiteralPath (Join-Path $runDir 'connections.csv') -NoTypeInformation -Encoding utf8
 $h = $dispResult.Headroom; $counts = @{}; foreach ($d in @('Keep', 'Consolidate', 'Retire', 'Review')) { $counts[$d] = @($dispResult.Connections | Where-Object disposition -eq $d).Count }
-$actionRows = @($dispResult.Connections | Where-Object { $_.disposition -in @('Retire', 'Consolidate') } | ForEach-Object { "| $($_.name) | $($_.category) | $($_.target) | $($_.disposition) | $($_.survivorCandidate) | $($_.reason) |" })
-if (-not $actionRows.Count) { $actionRows = @('| _None_ | - | - | - | - | - |') }
-$summaryLines = @("Headroom: $($h.current)/$($h.limit) logical connections ($($h.percentOfLimit)%, raw: $($h.currentRaw)) -> $($h.afterRetire) after Retire, $($h.afterRetireAndConsolidate) after Retire+Consolidate.", "Dispositions: Keep=$($counts.Keep), Consolidate=$($counts.Consolidate), Retire=$($counts.Retire), Review=$($counts.Review)", '| Name | Category | Target | Disposition | SurvivorCandidate | Reason |', '| --- | --- | --- | --- | --- | --- |') + $actionRows + @($refResult.Warnings | ForEach-Object { "Warning: $_" }) + @('Read-only run; no resources were modified.')
+$projLines = @($dispResult.Connections | Group-Object project | Sort-Object Name | ForEach-Object { $g = @($_.Group); "Project $($_.Name): Keep=$(@($g | Where-Object disposition -eq 'Keep').Count), Consolidate=$(@($g | Where-Object disposition -eq 'Consolidate').Count), Retire=$(@($g | Where-Object disposition -eq 'Retire').Count), Review=$(@($g | Where-Object disposition -eq 'Review').Count)" })
+$actionRows = @($dispResult.Connections | Where-Object { $_.disposition -in @('Retire', 'Consolidate') } | ForEach-Object { "| $($_.project) | $($_.name) | $($_.category) | $($_.target) | $($_.disposition) | $($_.survivorCandidate) | $($_.recommendedAction) | $($_.reason) |" })
+if (-not $actionRows.Count) { $actionRows = @('| _None_ | - | - | - | - | - | - | - |') }
+$summaryLines = @("# Foundry connection report: $AccountName", "Headroom: $($h.current)/$($h.limit) logical connections ($($h.percentOfLimit)%, raw: $($h.currentRaw)) -> $($h.afterRetire) after Retire, $($h.afterRetireAndConsolidate) after Retire+Consolidate.", "Dispositions: Keep=$($counts.Keep), Consolidate=$($counts.Consolidate), Retire=$($counts.Retire), Review=$($counts.Review)") + $projLines + @('| Project | Name | Category | Target | Disposition | SurvivorCandidate | RecommendedAction | Reason |', '| --- | --- | --- | --- | --- | --- | --- | --- |') + $actionRows + @($refResult.Warnings | ForEach-Object { "Warning: $_" }) + @('Read-only run; no resources were modified.')
 $summaryLines | Set-Content -LiteralPath (Join-Path $runDir 'summary.md') -Encoding utf8

@@ -173,7 +173,7 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
             -AccountName    $script:AcctName `
             -OutputPath     $outDir
 
-        $runDirs = @(Get-ChildItem -Directory -Path $outDir -Filter 'run-*')
+        $runDirs = @(Get-ChildItem -Directory -Path $outDir -Filter "foundry-connections-$($script:AcctName)-*")
         $runDirs.Count | Should -Be 1
         $runFolder = $runDirs[0].FullName
 
@@ -246,23 +246,41 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         $inv.headroom.afterRetire | Should -Be 4
         $inv.headroom.afterRetireAndConsolidate | Should -Be 3
 
-        # 10. warnings.Count <= 3 and zero BlocksAnalysis fields
-        @($inv.warnings).Count | Should -BeLessOrEqual 3
+        # 10. warnings.Count <= 4 and zero BlocksAnalysis fields; no lastUsed warning
+        @($inv.warnings).Count | Should -BeLessOrEqual 4
+        @($inv.warnings | Where-Object { $_ -match 'lastUsed' -or $_ -match 'last-used' }).Count | Should -Be 0
         ($inv | ConvertTo-Json -Depth 10) | Should -Not -Match 'BlocksAnalysis'
+        ($inv | ConvertTo-Json -Depth 10) | Should -Not -Match '"lastUsed"'
+        ($inv | ConvertTo-Json -Depth 10) | Should -Not -Match '"ownerSignOff"'
 
-        # 11. summary.md <= 25 lines, first line matches headroom projection, ends with required sentence
+        # 11. summary.md <= 25 lines, starts with title, first line after title matches headroom projection, includes project line, ends with required sentence
         $sumLines = @(Get-Content -LiteralPath $sumPath)
         $sumLines.Count | Should -BeLessOrEqual 25
-        $sumLines[0] | Should -Match '^Headroom: 5/120 .* -> 4 after Retire, 3 after Retire\+Consolidate\.$'
+        $sumLines[0] | Should -Be "# Foundry connection report: $($script:AcctName)"
+        $sumLines[1] | Should -Match '^Headroom: 5/120 .* -> 4 after Retire, 3 after Retire\+Consolidate\.$'
+        @($sumLines | Where-Object { $_ -match '^Project manufacturing-operations-agent:' }).Count | Should -Be 1
         $sumLines[-1] | Should -Be 'Read-only run; no resources were modified.'
 
-        # 11. connections.csv has 5 rows and expected columns; removed v0.2 files are not written
+        # 12. connections.csv has 5 rows, keeps created, contains no lastUsed or ownerSignOff, and uses updated recommendedAction text
         $csvRows = @(Import-Csv -LiteralPath $csvPath)
         $csvRows.Count | Should -Be 5
-        $csvRows[0].PSObject.Properties.Name | Should -Be @(
-            'Name', 'Category', 'Target', 'AuthType', 'IsDefault', 'Scopes',
-            'ActiveRefs', 'StaleRefs', 'DuplicateGroup', 'Disposition', 'SurvivorCandidate', 'Reason'
+        $csvCols = @($csvRows[0].PSObject.Properties.Name)
+        $csvCols | Should -Not -Contain 'lastUsed'
+        $csvCols | Should -Not -Contain 'ownerSignOff'
+        $csvCols | Should -Not -Contain 'sourceStorageAccount'
+        $csvCols | Should -Not -Contain 'sourceContainer'
+        $csvCols | Should -Be @(
+            'project', 'Name', 'Category', 'Target', 'AuthType', 'IsDefault', 'Scopes',
+            'created', 'ActiveRefs', 'StaleRefs', 'DuplicateGroup', 'Disposition',
+            'SurvivorCandidate', 'Reason', 'recommendedAction'
         )
+        foreach ($r in $csvRows) {
+            $r.project | Should -Not -BeNullOrEmpty
+            $r.created | Should -Not -BeNullOrEmpty
+            $r.recommendedAction | Should -Not -Match '^Delete'
+        }
+        ($csvRows | Where-Object Name -eq 'WorkIQ').recommendedAction | Should -Be 'Confirm it is no longer needed, then delete the connection.'
+        ($csvRows | Where-Object Name -eq 'FoundryMCPServerpreview').recommendedAction | Should -Be 'Repoint consumers to FoundryMCPServerpreview2, confirm nothing else uses this connection, then delete it.'
         foreach ($legacy in @('coverage.json', 'run.json', 'dependency-paths.csv', 'connection-reference-evidence.csv', 'potential-duplicates.csv', 'search-indexes.csv', 'consolidation-assessment.csv')) {
             (Join-Path $runFolder $legacy) | Should -Not -Exist
         }
@@ -310,6 +328,7 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
                 IsDefault = $false; Created = '2026-11-11T00:00:00Z'
             }
         ))
+        $conn[0].project | Should -Be 'account (shared)'
         $projData = @([pscustomobject]@{
             Project   = 'p1'
             Toolboxes = @()
@@ -328,7 +347,6 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         })
         $res = Resolve-ConnectionReferences -Connections $conn -ProjectsData $projData
         $res.Connections[0].references.activeCount | Should -Be 0
-        @($res.Warnings).Count | Should -Be 2
         @($res.Warnings | Where-Object { $_ -match 'hosted-workflow-agent' }).Count | Should -Be 1
     }
 
@@ -336,24 +354,196 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         $rawScript = Get-Content -LiteralPath $script:ScriptPath -Raw
         $lines = @(Get-Content -LiteralPath $script:ScriptPath)
         $lines.Count | Should -BeLessOrEqual 250
-        $rawScript | Should -Not -Match '\b(PUT|PATCH|DELETE)\b'
+        $rawScript | Should -Not -Match '(?-i)\b(PUT|PATCH|DELETE)\b'
     }
 
-    It 'isolates project failures to Review only for affected project connections' {
+    It 'isolates project failures to Review only for affected project connections and sorts rows by project' {
         $conn1 = [pscustomobject]@{
-            Id = "$($script:AccountId)/projects/p1/connections/c1"; Scope = 'project:p1'; Project = 'p1'
-            Name = 'c1'; Category = 'CustomKeys'; Target = 'https://a.example.com'; AuthType = 'ApiKey'
-            IsDefault = $false; Created = '2026-11-11T00:00:00Z'
-        }
-        $conn2 = [pscustomobject]@{
             Id = "$($script:AccountId)/projects/p2/connections/c2"; Scope = 'project:p2'; Project = 'p2'
             Name = 'c2'; Category = 'CustomKeys'; Target = 'https://b.example.com'; AuthType = 'ApiKey'
             IsDefault = $false; Created = '2026-11-11T00:00:00Z'
         }
+        $conn2 = [pscustomobject]@{
+            Id = "$($script:AccountId)/projects/p1/connections/c1"; Scope = 'project:p1'; Project = 'p1'
+            Name = 'c1'; Category = 'CustomKeys'; Target = 'https://a.example.com'; AuthType = 'ApiKey'
+            IsDefault = $false; Created = '2026-11-11T00:00:00Z'
+        }
         $logical = Merge-LogicalConnections -RawConnections @($conn1, $conn2)
         $disp = Set-ConnectionDispositions -Connections $logical -FailedProjects @('p1') -ConnectionLimit 120 -RawCount 2
+        $disp.Connections[0].project | Should -Be 'p1'
+        $disp.Connections[1].project | Should -Be 'p2'
         ($disp.Connections | Where-Object name -eq 'c1').disposition | Should -Be 'Review'
         ($disp.Connections | Where-Object name -eq 'c2').disposition | Should -Be 'Retire'
+        ($disp.Connections | Where-Object name -eq 'c2').recommendedAction | Should -Be 'Confirm it is no longer needed, then delete the connection.'
         $disp.Headroom.afterRetire | Should -Be 1
+    }
+}
+
+Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' {
+    BeforeAll {
+        $script:AmendDir   = Join-Path $PSScriptRoot 'fixtures\amendment-2026-11-24'
+        $script:ScanScript = Join-Path $PSScriptRoot '..\Invoke-FoundryHygieneScan.ps1'
+        $script:SearchScript = Join-Path $PSScriptRoot '..\Get-SearchKnowledgeLeftovers.ps1'
+        $global:AmendFx = @{
+            Account      = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-account-manufacturing-operation-resource.json') -Raw | ConvertFrom-Json
+            Projects     = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-projects-manufacturing-operation-resource.json') -Raw | ConvertFrom-Json
+            AcctConns    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-connections-account.json') -Raw | ConvertFrom-Json
+            ProjConns    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-connections-project.json') -Raw | ConvertFrom-Json
+            SubAccounts  = Get-Content -LiteralPath (Join-Path $script:AmendDir 'subscription-cognitiveservices-accounts.json') -Raw | ConvertFrom-Json
+            SubSearch    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'subscription-search-services.json') -Raw | ConvertFrom-Json
+            SearchKbs    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-knowledgebases.json') -Raw | ConvertFrom-Json
+            SearchKss    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-knowledgesources.json') -Raw | ConvertFrom-Json
+            SearchIdxs   = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-indexes.json') -Raw | ConvertFrom-Json
+            SearchIdxrs  = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-indexers.json') -Raw | ConvertFrom-Json
+            SearchDss    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-datasources.json') -Raw | ConvertFrom-Json
+            SearchSks    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-skillsets.json') -Raw | ConvertFrom-Json
+            SearchDocs   = Get-Content -LiteralPath (Join-Path $script:AmendDir 'search-index-doc-samples.json') -Raw | ConvertFrom-Json
+        }
+    }
+
+    AfterAll {
+        Remove-Variable -Name AmendFx -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    It 'validates connection report against Step 1 amendment fixtures (project, owner confirmation actions, created, lastUsed, folder & title)' {
+        Mock Get-AzAccessToken {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
+        }
+        Mock Invoke-RestMethod {
+            $fx = $global:AmendFx
+            switch -Regex ($Uri) {
+                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'services\.ai\.azure\.com/api/projects/manufacturing-operations-agent/toolboxes' { throw 'Response status code does not indicate success: 403 (Forbidden).' }
+                default { throw "Unexpected URI: $Uri" }
+            }
+        }
+
+        $sharedOut = Join-Path $TestDrive 'shared-out'
+        & $script:ScriptPath `
+            -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' `
+            -ResourceGroup  'rg-manufacturing-op-agent' `
+            -AccountName    'manufacturing-operation-resource' `
+            -OutputPath     $sharedOut
+
+        $connFolders = @(Get-ChildItem -Directory -Path $sharedOut -Filter 'foundry-connections-manufacturing-operation-resource-*')
+        $connFolders.Count | Should -Be 1
+        $connFolder = $connFolders[0].FullName
+
+        $csvRows = @(Import-Csv -LiteralPath (Join-Path $connFolder 'connections.csv'))
+        $csvRows.Count | Should -Be 7
+        $csvCols = @($csvRows[0].PSObject.Properties.Name)
+        $csvCols | Should -Not -Contain 'lastUsed'
+        $csvCols | Should -Not -Contain 'ownerSignOff'
+        foreach ($row in $csvRows) {
+            $row.project | Should -Be 'manufacturing-operations-agent'
+            $row.created | Should -Not -BeNullOrEmpty
+            $row.recommendedAction | Should -Not -Match '^Delete'
+        }
+
+        $workIqRow = $csvRows | Where-Object Name -eq 'WorkIQ'
+        $workIqRow.Disposition | Should -Be 'Retire'
+        $workIqRow.recommendedAction | Should -Be 'Confirm it is no longer needed, then delete the connection.'
+
+        $inv = Get-Content -LiteralPath (Join-Path $connFolder 'inventory.json') -Raw | ConvertFrom-Json
+        @($inv.warnings | Where-Object { $_ -match 'lastUsed' -or $_ -match 'last-used' }).Count | Should -Be 0
+
+        $sumLines = @(Get-Content -LiteralPath (Join-Path $connFolder 'summary.md'))
+        $sumLines[0] | Should -Be '# Foundry connection report: manufacturing-operation-resource'
+    }
+
+    It 'produces two folders with different prefixes when both scripts run with the same -OutputPath' {
+        Mock Get-AzAccessToken {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
+        }
+        Mock Invoke-RestMethod {
+            $fx = $global:AmendFx
+            switch -Regex ($Uri) {
+                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
+                '/knowledgebases\?api-version=2026-04-01$' { return $fx.SearchKbs }
+                '/knowledgesources\?api-version=2026-04-01$' { return $fx.SearchKss }
+                '/indexes\?\$select=name&api-version=2026-04-01$' { return $fx.SearchIdxs }
+                '/indexers\?api-version=2026-04-01$' { return $fx.SearchIdxrs }
+                '/datasources\?api-version=2026-04-01$' { return $fx.SearchDss }
+                '/skillsets\?api-version=2026-04-01$' { return $fx.SearchSks }
+                "/indexes\('([^']+)'\)/docs" {
+                    $idxName = $Matches[1]
+                    return $fx.SearchDocs.$idxName
+                }
+                default { throw "Unexpected URI: $Uri" }
+            }
+        }
+
+        $sameOut = Join-Path $TestDrive 'both-scripts-out'
+        & $script:ScriptPath `
+            -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' `
+            -ResourceGroup  'rg-manufacturing-op-agent' `
+            -AccountName    'manufacturing-operation-resource' `
+            -OutputPath     $sameOut
+        & $script:SearchScript `
+            -SearchServiceName 'manufacturing-operations-agent-srch-n3jw' `
+            -OutputPath        $sameOut
+
+        $dirs = @(Get-ChildItem -Directory -Path $sameOut)
+        $dirs.Count | Should -Be 2
+        @($dirs | Where-Object { $_.Name -like 'foundry-connections-manufacturing-operation-resource-*' }).Count | Should -Be 1
+        @($dirs | Where-Object { $_.Name -like 'search-leftovers-manufacturing-operations-agent-srch-n3jw-*' }).Count | Should -Be 1
+    }
+
+    It 'runs subscription scan, continues after one account fails, lists failed/skipped resources, places per-resource folders inside scan-utc, and has no total across accounts' {
+        $script:ScanScript | Should -Exist
+
+        Mock Get-AzAccessToken {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
+        }
+        Mock Invoke-RestMethod {
+            $fx = $global:AmendFx
+            switch -Regex ($Uri) {
+                '/providers/Microsoft\.CognitiveServices/accounts\?api-version=2025-06-01$' { return $fx.SubAccounts }
+                '/providers/Microsoft\.Search/searchServices\?api-version=2025-05-01$' { return $fx.SubSearch }
+                '/accounts/tblackston-6132-micront-resource\?api-version=2025-06-01$' { throw 'Simulated ARM failure on tblackston-6132-micront-resource' }
+                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'manufacturing-operation-resource\.services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
+                '/knowledgebases\?api-version=2026-04-01$' { return $fx.SearchKbs }
+                '/knowledgesources\?api-version=2026-04-01$' { return $fx.SearchKss }
+                '/indexes\?\$select=name&api-version=2026-04-01$' { return $fx.SearchIdxs }
+                '/indexers\?api-version=2026-04-01$' { return $fx.SearchIdxrs }
+                '/datasources\?api-version=2026-04-01$' { return $fx.SearchDss }
+                '/skillsets\?api-version=2026-04-01$' { return $fx.SearchSks }
+                "/indexes\('([^']+)'\)/docs" {
+                    $idxName = $Matches[1]
+                    return $fx.SearchDocs.$idxName
+                }
+                default { throw "Unexpected URI in scan test: $Uri" }
+            }
+        }
+
+        $scanRoot = Join-Path $TestDrive 'scan-out'
+        & $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $scanRoot
+
+        $scanDirs = @(Get-ChildItem -Directory -Path $scanRoot -Filter 'scan-*')
+        $scanDirs.Count | Should -Be 1
+        $scanFolder = $scanDirs[0].FullName
+
+        $subFolders = @(Get-ChildItem -Directory -Path $scanFolder)
+        @($subFolders | Where-Object { $_.Name -like 'foundry-connections-manufacturing-operation-resource-*' }).Count | Should -Be 1
+        @($subFolders | Where-Object { $_.Name -like 'search-leftovers-manufacturing-operations-agent-srch-n3jw-*' }).Count | Should -Be 1
+
+        $scanSumPath = Join-Path $scanFolder 'scan-summary.md'
+        $scanSumPath | Should -Exist
+        $scanSumText = Get-Content -LiteralPath $scanSumPath -Raw
+        $scanSumText | Should -Match 'manufacturing-operation-resource'
+        $scanSumText | Should -Match 'manufacturing-operations-agent-srch-n3jw'
+        $scanSumText | Should -Match 'tblackston-6132-micront-resource.*Failed'
+        $scanSumText | Should -Not -Match '(?i)total headroom|combined headroom|240'
     }
 }

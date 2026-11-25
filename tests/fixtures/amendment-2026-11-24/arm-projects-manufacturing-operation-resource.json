@@ -1,0 +1,38 @@
+{
+  "value": [
+    {
+      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent",
+      "name": "manufacturing-operation-resource/manufacturing-operations-agent",
+      "type": "Microsoft.CognitiveServices/accounts/projects",
+      "etag": "\"7000c364-0000-4d00-0000-6ae2586a0000\"",
+      "location": "westus3",
+      "kind": "AIServices",
+      "properties": {
+        "endpoints": {
+          "AI Foundry API": "https://manufacturing-operation-resource.services.ai.azure.com/api/projects/manufacturing-operations-agent"
+        },
+        "agentIdentity": {
+          "agentIdentityId": "f5d2dbf1-43b6-4f45-b864-2d51ba3a94c4",
+          "agentIdentityBlueprintId": "bf8d89eb-fece-4560-8f59-e4b733bbcb78",
+          "agentIdentityBlueprintObjectId": "6cb0deae-357b-4ff9-8fd3-31448cafa5ee"
+        },
+        "isDefault": true,
+        "internalId": "d7790f18bcd74677b6566bf7c7fe3f82",
+        "provisioningState": "Succeeded"
+      },
+      "identity": {
+        "principalId": "b938f3af-a0bb-4967-be18-b30628796cbc",
+        "tenantId": "d7794560-cf23-4ac0-a30c-46fa94a3a5fc",
+        "type": "SystemAssigned"
+      },
+      "systemData": {
+        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdByType": "User",
+        "createdAt": "2026-10-26T19:31:29.5232159Z",
+        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedByType": "User",
+        "lastModifiedAt": "2026-10-26T19:31:29.5232159Z"
+      }
+    }
+  ]
+}

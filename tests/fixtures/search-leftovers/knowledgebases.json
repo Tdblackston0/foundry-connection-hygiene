@@ -1,0 +1,1 @@
+{"@odata.context":"https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#knowledgebases","value":[{"@odata.etag":"\"0x8DF49B823F38D64\"","name":"knowledgebase476","description":"","knowledgeSources":[{"name":"ks-azureblob-998"}],"models":[],"encryptionKey":null}]}

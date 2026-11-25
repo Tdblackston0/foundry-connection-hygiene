@@ -1,0 +1,19 @@
+{
+  "value": [
+    {
+      "name": "tblackston-6132-micront-appinsights-3122",
+      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-tblackston-6132/providers/Microsoft.CognitiveServices/accounts/tblackston-6132-micront-resource/projects/tblackston-6132-micront/connections/tblackston-6132-micront-appinsights-3122",
+      "type": "AppInsights",
+      "target": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-tblackston-6132/providers/microsoft.insights/components/tblackston-6132-micront-appinsights-3122",
+      "isDefault": true,
+      "credentials": {
+        "type": "ProjectManagedIdentity"
+      },
+      "metadata": {
+        "ApiType": "Azure",
+        "ResourceId": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-tblackston-6132/providers/microsoft.insights/components/tblackston-6132-micront-appinsights-3122",
+        "ApplicationInsightsConnectionString": "InstrumentationKey=<redacted>;IngestionEndpoint=https://eastus2-3.in.applicationinsights.azure.com/;LiveEndpoint=https://eastus2.livediagnostics.monitor.azure.com/;ApplicationId=94060ddb-63c7-405f-a0d5-f39fcc54efe9"
+      }
+    }
+  ]
+}

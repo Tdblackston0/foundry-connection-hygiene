@@ -1,0 +1,88 @@
+{
+  "value": [
+    {
+      "location": "West US 3",
+      "tags": {},
+      "properties": {
+        "replicaCount": 1,
+        "partitionCount": 1,
+        "endpoint": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net",
+        "status": "running",
+        "statusDetails": "",
+        "provisioningState": "succeeded",
+        "hostingMode": "Default",
+        "computeType": "Default",
+        "publicNetworkAccess": "Enabled",
+        "networkRuleSet": {
+          "ipRules": [],
+          "bypass": "None"
+        },
+        "privateEndpointConnections": [
+          {
+            "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.Search/searchServices/manufacturing-operations-agent-srch-n3jw/privateEndpointConnections/pe.search.901ac347-7f9a-45d6-ac83-701be5deb1f7",
+            "name": "pe.search.901ac347-7f9a-45d6-ac83-701be5deb1f7",
+            "type": "Microsoft.Search/searchServices/privateEndpointConnections",
+            "etag": null,
+            "location": null,
+            "properties": {
+              "privateEndpoint": {
+                "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-foundry-privnet-lab/providers/Microsoft.Network/privateEndpoints/pe.search"
+              },
+              "privateLinkServiceConnectionState": {
+                "status": "Approved",
+                "description": "Auto-approved",
+                "actionsRequired": "None"
+              },
+              "provisioningState": "Succeeded",
+              "groupId": "searchService"
+            }
+          }
+        ],
+        "sharedPrivateLinkResources": [
+          {
+            "name": "foundryaccount",
+            "type": "Microsoft.Search/searchServices/sharedPrivateLinkResources",
+            "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.Search/searchServices/manufacturing-operations-agent-srch-n3jw/sharedPrivateLinkResources/foundryaccount",
+            "properties": {
+              "privateLinkResourceId": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource",
+              "groupId": "foundry_account",
+              "requestMessage": "Accept",
+              "status": "Approved",
+              "provisioningState": "Succeeded",
+              "resourceRegion": null
+            }
+          }
+        ],
+        "eTag": "W/\"datetime'2026-11-23T18%3A46%3A07.7003583Z'\"",
+        "encryptionWithCmk": {
+          "enforcement": "Unspecified",
+          "encryptionComplianceStatus": "NonCompliant"
+        },
+        "disableLocalAuth": false,
+        "authOptions": {
+          "aadOrApiKey": {
+            "aadAuthFailureMode": "http401WithBearerChallenge"
+          }
+        },
+        "dataExfiltrationProtections": [],
+        "semanticSearch": "standard",
+        "upgradeAvailable": "notAvailable",
+        "serviceUpgradedAt": null
+      },
+      "identity": {
+        "type": "SystemAssigned",
+        "principalId": "1881e2e5-028a-47f8-b3b1-da197a77ec8f",
+        "tenantId": "d7794560-cf23-4ac0-a30c-46fa94a3a5fc"
+      },
+      "systemData": {
+        "createdAt": "2026-11-17T03:46:51.431Z"
+      },
+      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.Search/searchServices/manufacturing-operations-agent-srch-n3jw",
+      "name": "manufacturing-operations-agent-srch-n3jw",
+      "type": "Microsoft.Search/searchServices",
+      "sku": {
+        "name": "basic"
+      }
+    }
+  ]
+}

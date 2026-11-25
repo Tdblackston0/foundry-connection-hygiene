@@ -1,0 +1,554 @@
+{
+  "@odata.context": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#skillsets",
+  "value": [
+    {
+      "@odata.etag": "\"0x8DF49B5B516C5C8\"",
+      "name": "ks-azureblob-637-skillset",
+      "description": "Skillset for knowledge source 'ks-azureblob-637'",
+      "skills": [
+        {
+          "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
+          "name": "SplitSkill",
+          "description": "Split document content into chunks",
+          "context": "/document",
+          "defaultLanguageCode": "en",
+          "textSplitMode": "pages",
+          "maximumPageLength": 2000,
+          "pageOverlapLength": 200,
+          "maximumPagesToTake": 0,
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/content",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "textItems",
+              "targetName": "pages"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+          "name": "AzureOpenAIEmbeddingSkill",
+          "description": "Generate embeddings",
+          "context": "/document/pages/*",
+          "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+          "apiKey": null,
+          "deploymentId": "text-embedding-3-large",
+          "dimensions": 3072,
+          "modelName": "text-embedding-3-large",
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/pages/*",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "embedding",
+              "targetName": "text_vector"
+            }
+          ],
+          "authIdentity": null
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Custom.ChatCompletionSkill",
+          "name": "GenAISkill",
+          "description": "Generate chat responses for image verbalization",
+          "context": "/document/normalized_images/*",
+          "uri": "https://manufacturing-operation-resource.openai.azure.com/openai/deployments/gpt-4.1-mini/chat/completions?api-version=2024-10-21",
+          "apiKey": null,
+          "extraParametersBehavior": null,
+          "inputs": [
+            {
+              "name": "systemMessage",
+              "source": "='You are tasked with generating concise, accurate descriptions of images, figures, diagrams, or charts in documents.'",
+              "sourceContext": null,
+              "inputs": []
+            },
+            {
+              "name": "userMessage",
+              "source": "='Please describe this image.'",
+              "sourceContext": null,
+              "inputs": []
+            },
+            {
+              "name": "image",
+              "source": "/document/normalized_images/*/data",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "response",
+              "targetName": "verbalizedImage"
+            }
+          ],
+          "authIdentity": null,
+          "commonModelParameters": null,
+          "extraParameters": null,
+          "responseFormat": null
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+          "name": "VerbalizedImageAzureOpenAIEmbeddingSkill",
+          "description": "Generate embeddings",
+          "context": "/document/normalized_images/*",
+          "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+          "apiKey": null,
+          "deploymentId": "text-embedding-3-large",
+          "dimensions": 3072,
+          "modelName": "text-embedding-3-large",
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/normalized_images/*/verbalizedImage",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "embedding",
+              "targetName": "verbalizedImage_vector"
+            }
+          ],
+          "authIdentity": null
+        }
+      ],
+      "cognitiveServices": null,
+      "knowledgeStore": null,
+      "indexProjections": {
+        "selectors": [
+          {
+            "targetIndexName": "ks-azureblob-637-index",
+            "parentKeyFieldName": "snippet_parent_id",
+            "sourceContext": "/document/pages/*",
+            "mappings": [
+              {
+                "name": "snippet_vector",
+                "source": "/document/pages/*/text_vector",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "snippet",
+                "source": "/document/pages/*",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "blob_url",
+                "source": "/document/blob_url",
+                "sourceContext": null,
+                "inputs": []
+              }
+            ]
+          },
+          {
+            "targetIndexName": "ks-azureblob-637-index",
+            "parentKeyFieldName": "image_snippet_parent_id",
+            "sourceContext": "/document/normalized_images/*",
+            "mappings": [
+              {
+                "name": "snippet_vector",
+                "source": "/document/normalized_images/*/verbalizedImage_vector",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "snippet",
+                "source": "/document/normalized_images/*/verbalizedImage",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "blob_url",
+                "source": "/document/blob_url",
+                "sourceContext": null,
+                "inputs": []
+              }
+            ]
+          }
+        ],
+        "parameters": {
+          "projectionMode": "skipIndexingParentDocuments"
+        }
+      },
+      "encryptionKey": null
+    },
+    {
+      "@odata.etag": "\"0x8DF474F49866CE5\"",
+      "name": "ks-azureblob-948-skillset",
+      "description": "Skillset for knowledge source 'ks-azureblob-948'",
+      "skills": [
+        {
+          "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
+          "name": "SplitSkill",
+          "description": "Split document content into chunks",
+          "context": "/document",
+          "defaultLanguageCode": "en",
+          "textSplitMode": "pages",
+          "maximumPageLength": 2000,
+          "pageOverlapLength": 200,
+          "maximumPagesToTake": 0,
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/content",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "textItems",
+              "targetName": "pages"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+          "name": "AzureOpenAIEmbeddingSkill",
+          "description": "Generate embeddings",
+          "context": "/document/pages/*",
+          "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+          "apiKey": null,
+          "deploymentId": "text-embedding-3-large",
+          "dimensions": 3072,
+          "modelName": "text-embedding-3-large",
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/pages/*",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "embedding",
+              "targetName": "text_vector"
+            }
+          ],
+          "authIdentity": null
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Custom.ChatCompletionSkill",
+          "name": "GenAISkill",
+          "description": "Generate chat responses for image verbalization",
+          "context": "/document/normalized_images/*",
+          "uri": "https://manufacturing-operation-resource.openai.azure.com/openai/deployments/gpt-4.1-mini/chat/completions?api-version=2024-10-21",
+          "apiKey": null,
+          "extraParametersBehavior": null,
+          "inputs": [
+            {
+              "name": "systemMessage",
+              "source": "='You are tasked with generating concise, accurate descriptions of images, figures, diagrams, or charts in documents.'",
+              "sourceContext": null,
+              "inputs": []
+            },
+            {
+              "name": "userMessage",
+              "source": "='Please describe this image.'",
+              "sourceContext": null,
+              "inputs": []
+            },
+            {
+              "name": "image",
+              "source": "/document/normalized_images/*/data",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "response",
+              "targetName": "verbalizedImage"
+            }
+          ],
+          "authIdentity": null,
+          "commonModelParameters": null,
+          "extraParameters": null,
+          "responseFormat": null
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+          "name": "VerbalizedImageAzureOpenAIEmbeddingSkill",
+          "description": "Generate embeddings",
+          "context": "/document/normalized_images/*",
+          "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+          "apiKey": null,
+          "deploymentId": "text-embedding-3-large",
+          "dimensions": 3072,
+          "modelName": "text-embedding-3-large",
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/normalized_images/*/verbalizedImage",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "embedding",
+              "targetName": "verbalizedImage_vector"
+            }
+          ],
+          "authIdentity": null
+        }
+      ],
+      "cognitiveServices": null,
+      "knowledgeStore": null,
+      "indexProjections": {
+        "selectors": [
+          {
+            "targetIndexName": "ks-azureblob-948-index",
+            "parentKeyFieldName": "snippet_parent_id",
+            "sourceContext": "/document/pages/*",
+            "mappings": [
+              {
+                "name": "snippet_vector",
+                "source": "/document/pages/*/text_vector",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "snippet",
+                "source": "/document/pages/*",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "blob_url",
+                "source": "/document/blob_url",
+                "sourceContext": null,
+                "inputs": []
+              }
+            ]
+          },
+          {
+            "targetIndexName": "ks-azureblob-948-index",
+            "parentKeyFieldName": "image_snippet_parent_id",
+            "sourceContext": "/document/normalized_images/*",
+            "mappings": [
+              {
+                "name": "snippet_vector",
+                "source": "/document/normalized_images/*/verbalizedImage_vector",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "snippet",
+                "source": "/document/normalized_images/*/verbalizedImage",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "blob_url",
+                "source": "/document/blob_url",
+                "sourceContext": null,
+                "inputs": []
+              }
+            ]
+          }
+        ],
+        "parameters": {
+          "projectionMode": "skipIndexingParentDocuments"
+        }
+      },
+      "encryptionKey": null
+    },
+    {
+      "@odata.etag": "\"0x8DF49B7F7A43A05\"",
+      "name": "ks-azureblob-998-skillset",
+      "description": "Skillset for knowledge source 'ks-azureblob-998'",
+      "skills": [
+        {
+          "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
+          "name": "SplitSkill",
+          "description": "Split document content into chunks",
+          "context": "/document",
+          "defaultLanguageCode": "en",
+          "textSplitMode": "pages",
+          "maximumPageLength": 2000,
+          "pageOverlapLength": 200,
+          "maximumPagesToTake": 0,
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/content",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "textItems",
+              "targetName": "pages"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+          "name": "AzureOpenAIEmbeddingSkill",
+          "description": "Generate embeddings",
+          "context": "/document/pages/*",
+          "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+          "apiKey": null,
+          "deploymentId": "text-embedding-3-large",
+          "dimensions": 3072,
+          "modelName": "text-embedding-3-large",
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/pages/*",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "embedding",
+              "targetName": "text_vector"
+            }
+          ],
+          "authIdentity": null
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Custom.ChatCompletionSkill",
+          "name": "GenAISkill",
+          "description": "Generate chat responses for image verbalization",
+          "context": "/document/normalized_images/*",
+          "uri": "https://manufacturing-operation-resource.openai.azure.com/openai/deployments/gpt-4.1-mini/chat/completions?api-version=2024-10-21",
+          "apiKey": null,
+          "extraParametersBehavior": null,
+          "inputs": [
+            {
+              "name": "systemMessage",
+              "source": "='You are tasked with generating concise, accurate descriptions of images, figures, diagrams, or charts in documents.'",
+              "sourceContext": null,
+              "inputs": []
+            },
+            {
+              "name": "userMessage",
+              "source": "='Please describe this image.'",
+              "sourceContext": null,
+              "inputs": []
+            },
+            {
+              "name": "image",
+              "source": "/document/normalized_images/*/data",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "response",
+              "targetName": "verbalizedImage"
+            }
+          ],
+          "authIdentity": null,
+          "commonModelParameters": null,
+          "extraParameters": null,
+          "responseFormat": null
+        },
+        {
+          "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+          "name": "VerbalizedImageAzureOpenAIEmbeddingSkill",
+          "description": "Generate embeddings",
+          "context": "/document/normalized_images/*",
+          "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+          "apiKey": null,
+          "deploymentId": "text-embedding-3-large",
+          "dimensions": 3072,
+          "modelName": "text-embedding-3-large",
+          "inputs": [
+            {
+              "name": "text",
+              "source": "/document/normalized_images/*/verbalizedImage",
+              "sourceContext": null,
+              "inputs": []
+            }
+          ],
+          "outputs": [
+            {
+              "name": "embedding",
+              "targetName": "verbalizedImage_vector"
+            }
+          ],
+          "authIdentity": null
+        }
+      ],
+      "cognitiveServices": null,
+      "knowledgeStore": null,
+      "indexProjections": {
+        "selectors": [
+          {
+            "targetIndexName": "ks-azureblob-998-index",
+            "parentKeyFieldName": "snippet_parent_id",
+            "sourceContext": "/document/pages/*",
+            "mappings": [
+              {
+                "name": "snippet_vector",
+                "source": "/document/pages/*/text_vector",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "snippet",
+                "source": "/document/pages/*",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "blob_url",
+                "source": "/document/blob_url",
+                "sourceContext": null,
+                "inputs": []
+              }
+            ]
+          },
+          {
+            "targetIndexName": "ks-azureblob-998-index",
+            "parentKeyFieldName": "image_snippet_parent_id",
+            "sourceContext": "/document/normalized_images/*",
+            "mappings": [
+              {
+                "name": "snippet_vector",
+                "source": "/document/normalized_images/*/verbalizedImage_vector",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "snippet",
+                "source": "/document/normalized_images/*/verbalizedImage",
+                "sourceContext": null,
+                "inputs": []
+              },
+              {
+                "name": "blob_url",
+                "source": "/document/blob_url",
+                "sourceContext": null,
+                "inputs": []
+              }
+            ]
+          }
+        ],
+        "parameters": {
+          "projectionMode": "skipIndexingParentDocuments"
+        }
+      },
+      "encryptionKey": null
+    }
+  ]
+}

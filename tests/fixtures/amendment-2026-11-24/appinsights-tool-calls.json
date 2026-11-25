@@ -1,0 +1,374 @@
+{
+  "tables": {
+    "tables": [
+      {
+        "name": "PrimaryResult",
+        "columns": [
+          {
+            "name": "TableName",
+            "type": "string"
+          },
+          {
+            "name": "Count",
+            "type": "long"
+          },
+          {
+            "name": "MinTime",
+            "type": "datetime"
+          },
+          {
+            "name": "MaxTime",
+            "type": "datetime"
+          }
+        ],
+        "rows": [
+          [
+            "requests",
+            1402,
+            "2026-10-28T18:41:21.1601839Z",
+            "2026-11-24T20:05:41.7849673Z"
+          ],
+          [
+            "exceptions",
+            1374,
+            "2026-10-28T18:41:21.2651839Z",
+            "2026-11-24T20:05:41.9329673Z"
+          ],
+          [
+            "customMetrics",
+            74,
+            "2026-10-28T20:32:27.080209Z",
+            "2026-11-23T23:21:34.3325655Z"
+          ],
+          [
+            "genAIContent",
+            64,
+            "2026-10-28T20:32:22.7144784Z",
+            "2026-11-23T23:21:32.5943019Z"
+          ],
+          [
+            "dependencies",
+            64,
+            "2026-10-28T18:50:07.7493416Z",
+            "2026-11-23T23:21:32.5943019Z"
+          ]
+        ]
+      }
+    ]
+  },
+  "toolCalls": {
+    "tables": [
+      {
+        "name": "PrimaryResult",
+        "columns": [
+          {
+            "name": "itemType",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "toolName",
+            "type": "string"
+          },
+          {
+            "name": "toolType",
+            "type": "string"
+          },
+          {
+            "name": "toolboxName",
+            "type": "string"
+          },
+          {
+            "name": "toolboxVersion",
+            "type": "string"
+          },
+          {
+            "name": "targetTool",
+            "type": "string"
+          },
+          {
+            "name": "returnedTools",
+            "type": "string"
+          },
+          {
+            "name": "Count",
+            "type": "long"
+          },
+          {
+            "name": "MinTime",
+            "type": "datetime"
+          },
+          {
+            "name": "MaxTime",
+            "type": "datetime"
+          }
+        ],
+        "rows": [
+          [
+            "genAIContent",
+            "",
+            "mcp_kb-knowledgebase50-30lcd.knowledge_base_retrieve",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            6,
+            "2026-11-23T19:13:03.345776Z",
+            "2026-11-23T19:15:21.021307Z"
+          ],
+          [
+            "genAIContent",
+            "",
+            "mcp_kb-knowledgebase476-30lcd.knowledge_base_retrieve",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            1,
+            "2026-11-23T23:21:25.0397821Z",
+            "2026-11-23T23:21:25.0397821Z"
+          ],
+          [
+            "genAIContent",
+            "",
+            "tool_search",
+            "toolbox_search",
+            "",
+            "",
+            "",
+            "",
+            4,
+            "2026-11-12T18:19:27.8479533Z",
+            "2026-11-12T18:20:09.9477941Z"
+          ],
+          [
+            "genAIContent",
+            "",
+            "mcp_finance-approvals.tool_search",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            4,
+            "2026-11-12T18:19:27.7270322Z",
+            "2026-11-12T18:20:09.820273Z"
+          ],
+          [
+            "genAIContent",
+            "",
+            "mcp_finance-approvals.call_tool",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            1,
+            "2026-11-12T18:19:32.6392279Z",
+            "2026-11-12T18:19:32.6392279Z"
+          ],
+          [
+            "genAIContent",
+            "",
+            "call_tool",
+            "code_interpreter",
+            "",
+            "",
+            "",
+            "",
+            1,
+            "2026-11-12T18:19:32.7564544Z",
+            "2026-11-12T18:19:32.7564544Z"
+          ],
+          [
+            "dependency",
+            "execute_tool mcp_kb-knowledgebase476-30lcd.knowledge_base_retrieve",
+            "mcp_kb-knowledgebase476-30lcd.knowledge_base_retrieve",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            1,
+            "2026-11-23T23:21:25.0397821Z",
+            "2026-11-23T23:21:25.0397821Z"
+          ],
+          [
+            "dependency",
+            "execute_tool mcp_kb-knowledgebase50-30lcd.knowledge_base_retrieve",
+            "mcp_kb-knowledgebase50-30lcd.knowledge_base_retrieve",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            6,
+            "2026-11-23T19:13:03.345776Z",
+            "2026-11-23T19:15:21.021307Z"
+          ],
+          [
+            "dependency",
+            "execute_tool mcp_finance-approvals.tool_search",
+            "mcp_finance-approvals.tool_search",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            4,
+            "2026-11-12T18:19:27.7270322Z",
+            "2026-11-12T18:20:09.820273Z"
+          ],
+          [
+            "dependency",
+            "execute_tool mcp_finance-approvals.call_tool",
+            "mcp_finance-approvals.call_tool",
+            "extension",
+            "",
+            "",
+            "",
+            "",
+            1,
+            "2026-11-12T18:19:32.6392279Z",
+            "2026-11-12T18:19:32.6392279Z"
+          ],
+          [
+            "request",
+            "tools/list finance-approvals:6",
+            "",
+            "",
+            "finance-approvals",
+            "6",
+            "",
+            "",
+            7,
+            "2026-11-20T21:51:31.316325Z",
+            "2026-11-23T23:20:41.651975Z"
+          ],
+          [
+            "request",
+            "tools/list finance-approvals:5",
+            "",
+            "",
+            "finance-approvals",
+            "5",
+            "",
+            "",
+            4,
+            "2026-11-20T20:45:59.8981328Z",
+            "2026-11-20T21:44:51.1211347Z"
+          ],
+          [
+            "request",
+            "tools/list finance-approvals:1",
+            "",
+            "",
+            "finance-approvals",
+            "1",
+            "",
+            "",
+            7,
+            "2026-11-12T18:04:02.8836133Z",
+            "2026-11-12T18:11:54.9444648Z"
+          ],
+          [
+            "request",
+            "tools/list finance-approvals:2",
+            "",
+            "",
+            "finance-approvals",
+            "2",
+            "",
+            "",
+            1,
+            "2026-11-12T18:12:20.3795388Z",
+            "2026-11-12T18:12:20.3795388Z"
+          ],
+          [
+            "request",
+            "tools/list finance-approvals:4",
+            "",
+            "",
+            "finance-approvals",
+            "4",
+            "",
+            "",
+            1,
+            "2026-11-12T18:19:24.9971456Z",
+            "2026-11-12T18:19:24.9971456Z"
+          ],
+          [
+            "request",
+            "tools/call tool_search",
+            "tool_search",
+            "toolbox_search",
+            "finance-approvals",
+            "4",
+            "",
+            "[\"code_interpreter\",\"MicrosoftLearn___microsoft_code_sample_search\",\"MicrosoftLearn___microsoft_docs_fetch\",\"web_search\"]",
+            1,
+            "2026-11-12T18:19:27.8479533Z",
+            "2026-11-12T18:19:27.8479533Z"
+          ],
+          [
+            "request",
+            "tools/call call_tool",
+            "call_tool",
+            "code_interpreter",
+            "finance-approvals",
+            "4",
+            "code_interpreter",
+            "",
+            1,
+            "2026-11-12T18:19:32.7564544Z",
+            "2026-11-12T18:19:32.7564544Z"
+          ],
+          [
+            "request",
+            "tools/call tool_search",
+            "tool_search",
+            "toolbox_search",
+            "finance-approvals",
+            "4",
+            "",
+            "[\"MicrosoftLearn___microsoft_docs_search\",\"web_search\",\"MicrosoftLearn___microsoft_docs_fetch\",\"code_interpreter\",\"MicrosoftLearn___microsoft_code_sample_search\"]",
+            1,
+            "2026-11-12T18:19:57.5027222Z",
+            "2026-11-12T18:19:57.5027222Z"
+          ],
+          [
+            "request",
+            "tools/call tool_search",
+            "tool_search",
+            "toolbox_search",
+            "finance-approvals",
+            "4",
+            "",
+            "",
+            1,
+            "2026-11-12T18:19:58.7097986Z",
+            "2026-11-12T18:19:58.7097986Z"
+          ],
+          [
+            "request",
+            "tools/call tool_search",
+            "tool_search",
+            "toolbox_search",
+            "finance-approvals",
+            "4",
+            "",
+            "[\"MicrosoftLearn___microsoft_docs_search\",\"web_search\",\"MicrosoftLearn___microsoft_docs_fetch\",\"MicrosoftLearn___microsoft_code_sample_search\"]",
+            1,
+            "2026-11-12T18:20:09.9477941Z",
+            "2026-11-12T18:20:09.9477941Z"
+          ]
+        ]
+      }
+    ]
+  }
+}
