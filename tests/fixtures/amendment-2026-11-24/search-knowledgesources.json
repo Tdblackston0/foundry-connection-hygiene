@@ -1,5 +1,5 @@
 {
-  "@odata.context": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#knowledgesources",
+  "@odata.context": "https://contoso-search-prod.search.windows.net/$metadata#knowledgesources",
   "value": [
     {
       "@odata.etag": "\"0x8DF49B5C9F984B0\"",
@@ -9,7 +9,7 @@
       "encryptionKey": null,
       "azureBlobParameters": {
         "connectionString": "<redacted>",
-        "containerName": "aiopsassistant",
+        "containerName": "contosostorage01",
         "folderPath": "",
         "isADLSGen2": false,
         "ingestionParameters": {
@@ -18,7 +18,7 @@
           "embeddingModel": {
             "kind": "azureOpenAI",
             "azureOpenAIParameters": {
-              "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+              "resourceUri": "https://contoso-foundry-prod.openai.azure.com",
               "deploymentId": "text-embedding-3-large",
               "apiKey": null,
               "modelName": "text-embedding-3-large",
@@ -28,7 +28,7 @@
           "chatCompletionModel": {
             "kind": "azureOpenAI",
             "azureOpenAIParameters": {
-              "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+              "resourceUri": "https://contoso-foundry-prod.openai.azure.com",
               "deploymentId": "gpt-4.1-mini",
               "apiKey": null,
               "modelName": "gpt-4.1-mini",
@@ -52,7 +52,7 @@
       "encryptionKey": null,
       "azureBlobParameters": {
         "connectionString": "<redacted>",
-        "containerName": "aiopsassistant",
+        "containerName": "contosostorage01",
         "folderPath": "",
         "isADLSGen2": false,
         "ingestionParameters": {
@@ -61,7 +61,7 @@
           "embeddingModel": {
             "kind": "azureOpenAI",
             "azureOpenAIParameters": {
-              "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+              "resourceUri": "https://contoso-foundry-prod.openai.azure.com",
               "deploymentId": "text-embedding-3-large",
               "apiKey": null,
               "modelName": "text-embedding-3-large",
@@ -71,7 +71,7 @@
           "chatCompletionModel": {
             "kind": "azureOpenAI",
             "azureOpenAIParameters": {
-              "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+              "resourceUri": "https://contoso-foundry-prod.openai.azure.com",
               "deploymentId": "gpt-4.1-mini",
               "apiKey": null,
               "modelName": "gpt-4.1-mini",
@@ -95,7 +95,7 @@
       "encryptionKey": null,
       "azureBlobParameters": {
         "connectionString": "<redacted>",
-        "containerName": "aiopsassistant",
+        "containerName": "contosostorage01",
         "folderPath": "",
         "isADLSGen2": false,
         "ingestionParameters": {
@@ -104,7 +104,7 @@
           "embeddingModel": {
             "kind": "azureOpenAI",
             "azureOpenAIParameters": {
-              "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+              "resourceUri": "https://contoso-foundry-prod.openai.azure.com",
               "deploymentId": "text-embedding-3-large",
               "apiKey": null,
               "modelName": "text-embedding-3-large",
@@ -114,7 +114,7 @@
           "chatCompletionModel": {
             "kind": "azureOpenAI",
             "azureOpenAIParameters": {
-              "resourceUri": "https://manufacturing-operation-resource.openai.azure.com",
+              "resourceUri": "https://contoso-foundry-prod.openai.azure.com",
               "deploymentId": "gpt-4.1-mini",
               "apiKey": null,
               "modelName": "gpt-4.1-mini",

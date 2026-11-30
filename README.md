@@ -1,114 +1,143 @@
-# Foundry Connection Inventory
+# Foundry Connection & Search Knowledge Hygiene
 
-`Get-FoundryConnectionInventory.ps1` is a single-file, read-only PowerShell 7 script that inventories every connection in a Microsoft Foundry (`AIServices`) account, resolves active references across agents and toolboxes, identifies duplicate connection targets, and projects connection headroom.
+## 1. What it does
 
-No resources are created, modified, or deleted. All requests are `GET` calls against Azure Resource Manager (`2025-06-01`) and the Foundry Agents data plane (`v1`).
-
----
-
-## Prerequisites
-
-1. **PowerShell 7.0+** (`pwsh`)
-   ```powershell
-   $PSVersionTable.PSVersion
-   ```
-2. **`Az.Accounts` module**
-   ```powershell
-   if (-not (Get-Module -ListAvailable -Name Az.Accounts)) {
-       Install-Module -Name Az.Accounts -Scope CurrentUser
-   }
-   ```
-3. **Azure RBAC permissions**
-   - **Reader** on the Microsoft Foundry account (`https://management.azure.com/`).
-   - **Azure AI User** (or equivalent read role for agent and toolbox definitions) on each project in the account (`https://ai.azure.com/`).
-4. **Network access**
-   - If the Foundry account uses private endpoints, run the script from a workstation, VM, or runner with network routing and private DNS resolution to `*.services.ai.azure.com`.
+This read-only toolkit scans an Azure subscription for Microsoft Foundry connections and Azure AI Search knowledge-base objects. It identifies unused connections, duplicate connections pointing to the same target endpoint, and leftover Search knowledge sources and generated objects that are no longer attached to any knowledge base. Every scan makes only `GET` requests and writes local Markdown, CSV, and JSON reports without modifying or deleting any Azure resource.
 
 ---
 
-## How to Run
+## 2. Start here
 
-### 1. Sign in to Azure
+Install PowerShell 7 and `Az.Accounts`, then sign in to Azure:
 
 ```powershell
-Connect-AzAccount -Tenant "<YOUR-TENANT-ID>"
-Set-AzContext -SubscriptionId "<YOUR-SUBSCRIPTION-ID>"
+winget install --id Microsoft.PowerShell --source winget
+Install-Module -Name Az.Accounts -Scope CurrentUser
+Connect-AzAccount
 ```
 
-### 2. Run a standard inventory
-
-Evaluates latest (non-draft) agent versions, the toolbox versions those agents reference, and each toolbox's default version:
+Run the scan interactively (prompts for subscription and report selection when run with no parameters):
 
 ```powershell
-./Get-FoundryConnectionInventory.ps1 `
-  -SubscriptionId "<YOUR-SUBSCRIPTION-ID>" `
-  -ResourceGroup  "<YOUR-RESOURCE-GROUP>" `
-  -AccountName    "<YOUR-FOUNDRY-ACCOUNT>"
+./Invoke-FoundryHygieneScan.ps1
 ```
 
-### 3. Examples
+Or pass `-SubscriptionId` and `-Report` directly (never prompts when `-SubscriptionId` is provided):
 
-**Include historical agent and toolbox versions (`references.stale`):**
+**Both reports (default):**
 ```powershell
-./Get-FoundryConnectionInventory.ps1 `
-  -SubscriptionId "<YOUR-SUBSCRIPTION-ID>" `
-  -ResourceGroup  "<YOUR-RESOURCE-GROUP>" `
-  -AccountName    "<YOUR-FOUNDRY-ACCOUNT>" `
-  -IncludeHistoricalVersions
+./Invoke-FoundryHygieneScan.ps1 -SubscriptionId 11111111-1111-1111-1111-111111111111
 ```
 
-**Specify a custom output folder, connection limit, and verbose progress:**
+**Connections only:**
 ```powershell
-./Get-FoundryConnectionInventory.ps1 `
-  -SubscriptionId  "<YOUR-SUBSCRIPTION-ID>" `
-  -ResourceGroup   "<YOUR-RESOURCE-GROUP>" `
-  -AccountName     "<YOUR-FOUNDRY-ACCOUNT>" `
-  -OutputPath      "./my-reports" `
-  -ConnectionLimit 120 `
-  -Verbose
+./Invoke-FoundryHygieneScan.ps1 -SubscriptionId 11111111-1111-1111-1111-111111111111 -Report Connections
 ```
 
-**Dry run (print `GET` endpoints without calling Azure):**
+**Knowledge base only:**
 ```powershell
-./Get-FoundryConnectionInventory.ps1 `
-  -SubscriptionId "<YOUR-SUBSCRIPTION-ID>" `
-  -ResourceGroup  "<YOUR-RESOURCE-GROUP>" `
-  -AccountName    "<YOUR-FOUNDRY-ACCOUNT>" `
-  -DryRun
+./Invoke-FoundryHygieneScan.ps1 -SubscriptionId 11111111-1111-1111-1111-111111111111 -Report KnowledgeBase
 ```
 
 ---
 
-## Parameters
+## 3. What you get
+
+Each scan writes one timestamped folder under `./reports` (or `-OutputPath`). Open `scan-summary.md` first:
+
+```text
+<OutputPath>/scan-<utc>/
+  scan-summary.md                         open this first
+  connections/<accountName>/              inventory.json, connections.csv, summary.md
+  knowledge-base/<searchServiceName>/     leftovers.json, leftovers.csv, summary.md
+```
+
+When you run only one report type (`-Report Connections` or `-Report KnowledgeBase`), only that subfolder is created and the other report type is listed as `not run (not selected)` in `scan-summary.md`.
+
+---
+
+## 4. How to read the results
+
+- **Keep**: used by a current agent or toolbox, or a platform default.
+- **Consolidate**: duplicates another connection to the same target. The report names the one to keep.
+- **Retire**: nothing current uses it, or the connection was never completed.
+- **Review**: the scan could not read enough to decide.
+- **In use**: the knowledge source is attached to a knowledge base.
+- **Leftover**: the knowledge source is not attached to any knowledge base. This does not prove that nothing else queries its index.
+
+---
+
+## 5. Permissions needed, and running against private networks
+
+### Required Azure RBAC roles
+
+- **Subscription / ARM inventory (`https://management.azure.com/`)**: **Reader** on the subscription or target Microsoft Foundry (`AIServices`) accounts and Azure AI Search services.
+- **Foundry project data plane (`https://<account>.services.ai.azure.com`)**: **Azure AI User** (or a custom role with data-plane read access for agents and toolboxes) on each project in the account.
+- **Azure AI Search data plane (`https://<service>.search.windows.net`)**: **Search Service Contributor** (or a custom role with read access to `/knowledgebases`, `/knowledgesources`, `/indexes`, `/indexers`, `/datasources`, and `/skillsets`).
+
+### Running against private networks
+
+When a Foundry account or Azure AI Search service disables public network access (`publicNetworkAccess: Disabled`) and uses a private endpoint, data-plane requests from outside that virtual network return `403 Forbidden`. Run the scan from a machine, jump box, or self-hosted runner inside that private network with private DNS resolution for `*.privatelink.services.ai.azure.com`, `*.privatelink.cognitiveservices.azure.com`, and `*.privatelink.search.windows.net`.
+
+---
+
+## 6. Running one report on its own
+
+You can run the subscription scan or either report script directly. Standalone runs write to `<OutputPath>/connections/<accountName>-<utc>/` or `<OutputPath>/knowledge-base/<searchServiceName>-<utc>/` unless `-ReportFolder` is specified.
+
+### `Invoke-FoundryHygieneScan.ps1`
+
+| Parameter | Required | Default | Description |
+| --- | --- | --- | --- |
+| `-SubscriptionId` | No | Interactive prompt | Azure subscription ID to scan. When omitted, lists visible subscriptions and prompts if more than one exists. |
+| `-OutputPath` | No | `./reports` | Parent directory where `scan-<utc>` is created. |
+| `-ConnectionLimit` | No | `120` | Connection limit setting passed to `Get-FoundryConnectionInventory.ps1` (defaults to `120`). |
+| `-Report` | No | `Connections, KnowledgeBase` | Report types to run (`Connections`, `KnowledgeBase`, or both). |
+
+### `Get-FoundryConnectionInventory.ps1`
+
+```powershell
+./Get-FoundryConnectionInventory.ps1 `
+  -SubscriptionId 11111111-1111-1111-1111-111111111111 `
+  -ResourceGroup  rg-contoso-ai `
+  -AccountName    contoso-foundry-prod
+```
 
 | Parameter | Required | Default | Description |
 | --- | --- | --- | --- |
 | `-SubscriptionId` | Yes | — | Azure subscription ID containing the Foundry account. |
 | `-ResourceGroup` | Yes | — | Resource group name containing the Foundry account. |
 | `-AccountName` | Yes | — | Microsoft Foundry (`AIServices`) account name. |
-| `-OutputPath` | No | `./reports` | Directory where the `run-<utc>` output folder is created. |
-| `-ConnectionLimit` | No | `120` | Account connection cap used to calculate headroom projections. |
-| `-IncludeHistoricalVersions` | No | `$false` | Also walk non-latest agent versions and unreferenced non-default toolbox versions into `references.stale`. |
-| `-DryRun` | No | `$false` | Print the `GET` endpoints that would be called and exit without making network requests. |
+| `-OutputPath` | No | `./reports` | Parent directory where `connections/<accountName>-<utc>` is created when `-ReportFolder` is not set. |
+| `-ReportFolder` | No | — | Exact folder path where `inventory.json`, `connections.csv`, and `summary.md` are written. |
+| `-ConnectionLimit` | No | `120` | Connection limit setting used to calculate account headroom (defaults to `120`). |
+| `-IncludeHistoricalVersions` | No | `$false` | Also inspect non-latest agent versions and unreferenced non-latest toolbox versions into `references.stale`. |
+| `-DryRun` | No | `$false` | Print the `GET` endpoints that would be called and exit without calling Azure. |
+
+### `Get-SearchKnowledgeLeftovers.ps1`
+
+```powershell
+./Get-SearchKnowledgeLeftovers.ps1 -SearchServiceName contoso-search-prod
+```
+
+| Parameter | Required | Default | Description |
+| --- | --- | --- | --- |
+| `-SearchServiceName` | Yes | — | Azure AI Search service name (`https://<name>.search.windows.net`). |
+| `-OutputPath` | No | `./reports` | Parent directory where `knowledge-base/<searchServiceName>-<utc>` is created when `-ReportFolder` is not set. |
+| `-ReportFolder` | No | — | Exact folder path where `leftovers.json`, `leftovers.csv`, and `summary.md` are written. |
+| `-ApiVersion` | No | `2026-04-01` | Azure AI Search data-plane REST API version. |
+| `-DryRun` | No | `$false` | Print the `GET` endpoints that would be called and exit without calling Azure. |
 
 ---
 
-## Output Contract
+## 7. Limits
 
-Each run creates `$OutputPath/run-<utc>/` containing three files:
+- **Tested scope:** Verified against Microsoft Foundry `AIServices` accounts (`api-version=2025-06-01` for ARM connections/projects and `api-version=v1` for prompt agents and toolboxes) and Azure AI Search services (`api-version=2026-04-01` for knowledge bases, knowledge sources, indexes, indexers, data sources, and skillsets).
+- **Connection limit setting:** The connection limit is a setting that defaults to `120` (`-ConnectionLimit 120`) and is evaluated per Foundry account, never summed across accounts.
+- **What the reports cannot tell you:**
+  - Azure APIs do not expose a last-used timestamp for connections or Search indexes, nor do they log which application or caller queried a Search index.
+  - Connections used only by external application code, SDK clients, evaluations, or non-prompt agents/skills are not visible to prompt-agent and toolbox inspection.
+  - A `Leftover` knowledge source means no knowledge base on that Search service references it; it does not prove that nothing else queries its index directly.
+  - How a finding is approved for cleanup is left to each organization.
 
-1. **`inventory.json`** — `{ run: {...}, headroom: {...}, connections: [...], duplicateGroups: [...], warnings: [...] }`. Machine-readable contract with camelCase keys, ISO-8601 UTC timestamps, and sanitized `target` URIs (credentials, query strings, and fragments stripped).
-2. **`connections.csv`** — One row per logical connection with columns:
-   `Name, Category, Target, AuthType, IsDefault, Scopes, ActiveRefs, StaleRefs, DuplicateGroup, Disposition, SurvivorCandidate, Reason`
-3. **`summary.md`** — Concise human summary (≤ 25 lines): headroom line, disposition counts, `Retire` + `Consolidate` action table, and warnings.
-
----
-
-## Disposition Rules (Applied in Order, First Match Wins)
-
-1. `Review` — collection failed for **this connection's project(s)** (HTTP error on agents/toolboxes/connections list). Failures in *other* projects do not affect this row.
-2. `Retire` — `health = NotConnected` (e.g., OAuth2 consent incomplete/token absent, expired credentials, or empty target). Reason names the referencing tool so the toolbox can be fixed.
-3. `Consolidate` — `duplicateGroup` has ≥ 2 logical connections. `survivorCandidate` = the group member with highest `activeCount`; tie → `isDefault = true`; tie → account-scoped; tie → earliest `created`. The survivor itself gets `Keep`.
-4. `Keep` — `activeCount ≥ 1`, **or** `isDefault = true` with category in `AppInsights | AzureOpenAI | AzureStorageAccount | CosmosDB` (platform defaults).
-5. `Retire` — `activeCount = 0`.
 

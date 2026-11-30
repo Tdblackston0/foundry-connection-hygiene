@@ -3,7 +3,7 @@
 BeforeAll {
     $script:ScriptPath  = Join-Path $PSScriptRoot '..\Get-SearchKnowledgeLeftovers.ps1'
     $script:FixtureDir  = Join-Path $PSScriptRoot 'fixtures\search-leftovers'
-    $script:ServiceName = 'manufacturing-operations-agent-srch-n3jw'
+    $script:ServiceName = 'contoso-search-prod'
 
     . $script:ScriptPath -SearchServiceName $script:ServiceName -DryRun > $null
 
@@ -136,7 +136,7 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         # summary.md validation (starts with title, first line after title is Leftover summary)
         $sumLines = @(Get-Content -LiteralPath $sumPath)
         $sumLines[0] | Should -Be "# Knowledge-base report: $($script:ServiceName)"
-        $sumLines[1] | Should -Be 'Leftover: 3 knowledge sources, 12 generated objects on manufacturing-operations-agent-srch-n3jw.'
+        $sumLines[1] | Should -Be 'Leftover: 3 knowledge sources, 12 generated objects on contoso-search-prod.'
     }
 
     It 'assigns Review when a list call fails so linkage is unknown (Rule 1)' {
@@ -212,7 +212,7 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
             ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
         }
         (& $getNormHash (Join-Path $curFolder 'leftovers.csv'))  | Should -Be '6AF077F6F0F891F9A48F88DE6D92F837F6C9336D6CB342B4D2DADE74933D9D43'
-        (& $getNormHash (Join-Path $curFolder 'leftovers.json')) | Should -Be '8A4622A636FDB14CEA1B2B6109B48905FE7244E487C2D3A5AC6C80D6AC5F6705'
+        (& $getNormHash (Join-Path $curFolder 'leftovers.json')) | Should -Be 'D466D91CA2F3C96F40421203612EB514414B76024551C8B08E15F55834EA73C6'
 
         $cmd = Get-Command $script:ScriptPath
         $declaredParams = @($cmd.Parameters.Keys | Where-Object { $_ -notin [System.Management.Automation.PSCmdlet]::CommonParameters -and $_ -notin [System.Management.Automation.PSCmdlet]::OptionalCommonParameters })
@@ -294,6 +294,6 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
             ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
         }
         (& $getNormHash (Join-Path $folder 'leftovers.csv'))  | Should -Be 'DE9A3AA2756E5B3EEFBDE7245D7AE8A7783FACA120403912C44BD2BA4786BA2B'
-        (& $getNormHash (Join-Path $folder 'leftovers.json')) | Should -Be '84E656D9336E35D1DBBA6DD9CECDCDAACC7643F01AE8501F869EEF1B713182E2'
+        (& $getNormHash (Join-Path $folder 'leftovers.json')) | Should -Be '5DB716EF1BA9C0D6CBEECBA2CE65C5828443CFBEDDCF74902E91D82511F040B1'
     }
 }

@@ -1,5 +1,5 @@
 {
-  "@odata.context": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#indexers",
+  "@odata.context": "https://contoso-search-prod.search.windows.net/$metadata#indexers",
   "value": [
     {
       "@odata.etag": "\"0x8DF49B5E14716F1\"",

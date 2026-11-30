@@ -1,5 +1,5 @@
 {
-  "@odata.context": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#indexes(name)",
+  "@odata.context": "https://contoso-search-prod.search.windows.net/$metadata#indexes(name)",
   "value": [
     {
       "name": "ks-azureblob-637-index"

@@ -3,8 +3,8 @@
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/manufacturingoperatiof3hgu6",
-      "name": "manufacturingoperatiof3hgu6",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/contosoappinsights01",
+      "name": "contosoappinsights01",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
         "authType": "ApiKey",
@@ -12,7 +12,7 @@
         "group": "ServicesAndApps",
         "category": "AppInsights",
         "expiryTime": null,
-        "target": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/microsoft.insights/components/manufacturing-operation-resource-appinsights",
+        "target": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/microsoft.insights/components/contoso-foundry-prod-appinsights",
         "useWorkspaceManagedIdentity": false,
         "isSharedToAll": false,
         "sharedUserList": [],
@@ -21,25 +21,25 @@
         "error": null,
         "isDefault": true,
         "metadata": {
-          "displayName": "manufacturing-operation-resource-appinsights",
+          "displayName": "contoso-foundry-prod-appinsights",
           "ApiType": "Azure",
-          "ResourceId": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/microsoft.insights/components/manufacturing-operation-resource-appinsights",
-          "ApplicationInsightsConnectionString": "InstrumentationKey=<redacted>;IngestionEndpoint=https://westus3-1.in.applicationinsights.azure.com/;LiveEndpoint=https://westus3.livediagnostics.monitor.azure.com/;ApplicationId=fafba46e-067e-43b0-af25-c5810caeb59e"
+          "ResourceId": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/microsoft.insights/components/contoso-foundry-prod-appinsights",
+          "ApplicationInsightsConnectionString": "InstrumentationKey=<redacted>;IngestionEndpoint=https://westus3-1.in.applicationinsights.azure.com/;LiveEndpoint=https://westus3.livediagnostics.monitor.azure.com/;ApplicationId=cccccccc-cccc-cccc-cccc-cccccccccccc"
         }
       },
       "systemData": {
         "createdAt": "2026-10-26T19:31:31.9860141Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-10-26T19:31:31.9860141Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     },
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/FoundryMCPServerpreview",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/FoundryMCPServerpreview",
       "name": "FoundryMCPServerpreview",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
@@ -66,26 +66,26 @@
       },
       "systemData": {
         "createdAt": "2026-11-11T15:54:24.4196422Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-11-11T15:54:24.4196422Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     },
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/WorkIQ",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/WorkIQ",
       "name": "WorkIQ",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
         "authType": "OAuth2",
         "credentials": null,
-        "connectorName": "d7790f18-bcd7-4677-b656-6bf7c7fe3f82-WorkIQ",
-        "authorizationUrl": "https://login.microsoftonline.com/d7794560-cf23-4ac0-a30c-46fa94a3a5fc/oauth2/v2.0/authorize",
-        "tokenUrl": "https://login.microsoftonline.com/d7794560-cf23-4ac0-a30c-46fa94a3a5fc/oauth2/v2.0/token",
-        "refreshUrl": "https://login.microsoftonline.com/d7794560-cf23-4ac0-a30c-46fa94a3a5fc/oauth2/v2.0/token",
+        "connectorName": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa-WorkIQ",
+        "authorizationUrl": "https://login.microsoftonline.com/22222222-2222-2222-2222-222222222222/oauth2/v2.0/authorize",
+        "tokenUrl": "https://login.microsoftonline.com/22222222-2222-2222-2222-222222222222/oauth2/v2.0/token",
+        "refreshUrl": "https://login.microsoftonline.com/22222222-2222-2222-2222-222222222222/oauth2/v2.0/token",
         "scopes": [
           "offline_access",
           "api://workiq.svc.cloud.microsoft/WorkIQAgent.Ask"
@@ -110,17 +110,17 @@
       },
       "systemData": {
         "createdAt": "2026-11-12T17:34:00.404562Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-11-12T17:34:00.404562Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     },
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/MicrosoftLearn",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/MicrosoftLearn",
       "name": "MicrosoftLearn",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
@@ -137,23 +137,23 @@
         "error": null,
         "isDefault": false,
         "metadata": {
-          "toolEntityId": "azureml://location/eastus/apiCenter/apim-microntest-aigateway-apic/type/tools/objectId/microsoft-learn/version/1",
+          "toolEntityId": "azureml://location/eastus/apiCenter/apim-contoso-aigateway-apic/type/tools/objectId/microsoft-learn/version/1",
           "type": "catalog_MCP"
         }
       },
       "systemData": {
         "createdAt": "2026-11-12T18:17:58.7850735Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-11-12T18:17:58.7850735Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     },
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/FoundryMCPServerpreview2",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/FoundryMCPServerpreview2",
       "name": "FoundryMCPServerpreview2",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
@@ -181,25 +181,25 @@
       },
       "systemData": {
         "createdAt": "2026-11-12T18:22:07.9214644Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-11-12T18:22:07.9214644Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     },
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/manufacturingoperatio5dxc20",
-      "name": "manufacturingoperatio5dxc20",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/contosoaisearch01",
+      "name": "contosoaisearch01",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
         "authType": "AAD",
         "group": "AzureAI",
         "category": "CognitiveSearch",
         "expiryTime": null,
-        "target": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/",
+        "target": "https://contoso-search-prod.search.windows.net/",
         "useWorkspaceManagedIdentity": false,
         "isSharedToAll": false,
         "sharedUserList": [],
@@ -208,27 +208,27 @@
         "error": null,
         "isDefault": true,
         "metadata": {
-          "displayName": "manufacturing-operations-agent-srch-n3jw",
+          "displayName": "contoso-search-prod",
           "type": "azure_ai_search",
           "ApiType": "Azure",
-          "ResourceId": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.Search/searchServices/manufacturing-operations-agent-srch-n3jw",
+          "ResourceId": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.Search/searchServices/contoso-search-prod",
           "ApiVersion": "2024-05-01-preview",
           "DeploymentApiVersion": "2023-11-01"
         }
       },
       "systemData": {
         "createdAt": "2026-11-17T03:46:51.9502541Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-11-17T03:46:51.9502541Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     },
     {
       "tags": null,
       "location": null,
-      "id": "/subscriptions/06aff4fa-8d27-4a9e-81df-83d3d7b2573f/resourceGroups/rg-manufacturing-op-agent/providers/Microsoft.CognitiveServices/accounts/manufacturing-operation-resource/projects/manufacturing-operations-agent/connections/kb-knowledgebase476-30lcd",
+      "id": "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-contoso-ai/providers/Microsoft.CognitiveServices/accounts/contoso-foundry-prod/projects/contoso-support-project/connections/kb-knowledgebase476-30lcd",
       "name": "kb-knowledgebase476-30lcd",
       "type": "Microsoft.CognitiveServices/accounts/projects/connections",
       "properties": {
@@ -237,7 +237,7 @@
         "group": "GenericProtocol",
         "category": "RemoteTool",
         "expiryTime": null,
-        "target": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/knowledgebases/knowledgebase476/mcp?api-version=2026-08-01-preview",
+        "target": "https://contoso-search-prod.search.windows.net/knowledgebases/knowledgebase476/mcp?api-version=2026-08-01-preview",
         "useWorkspaceManagedIdentity": false,
         "isSharedToAll": false,
         "sharedUserList": [],
@@ -253,10 +253,10 @@
       },
       "systemData": {
         "createdAt": "2026-11-23T23:20:25.479447Z",
-        "createdBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "createdBy": "admin@contoso.example.com",
         "createdByType": "User",
         "lastModifiedAt": "2026-11-23T23:20:25.479447Z",
-        "lastModifiedBy": "tblackston@MngEnvMCAP394227.onmicrosoft.com",
+        "lastModifiedBy": "admin@contoso.example.com",
         "lastModifiedByType": "User"
       }
     }

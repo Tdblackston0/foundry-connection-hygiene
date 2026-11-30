@@ -1,5 +1,5 @@
 {
-  "@odata.context": "https://manufacturing-operations-agent-srch-n3jw.search.windows.net/$metadata#datasources",
+  "@odata.context": "https://contoso-search-prod.search.windows.net/$metadata#datasources",
   "value": [
     {
       "@odata.etag": "\"0x8DF49B5E07E0432\"",
@@ -11,7 +11,7 @@
         "connectionString": null
       },
       "container": {
-        "name": "aiopsassistant",
+        "name": "contosostorage01",
         "query": null
       },
       "dataChangeDetectionPolicy": null,
@@ -29,7 +29,7 @@
         "connectionString": null
       },
       "container": {
-        "name": "aiopsassistant",
+        "name": "contosostorage01",
         "query": null
       },
       "dataChangeDetectionPolicy": null,
@@ -47,7 +47,7 @@
         "connectionString": null
       },
       "container": {
-        "name": "aiopsassistant",
+        "name": "contosostorage01",
         "query": null
       },
       "dataChangeDetectionPolicy": null,

@@ -5,7 +5,7 @@ BeforeAll {
     $script:SubId      = '00000000-0000-0000-0000-000000000001'
     $script:RgName     = 'rg-foundry-sample'
     $script:AcctName   = 'foundry-sample-account'
-    $script:ProjName   = 'manufacturing-operations-agent'
+    $script:ProjName   = 'contoso-support-project'
     $script:AccountId  = "/subscriptions/$script:SubId/resourceGroups/$script:RgName/providers/Microsoft.CognitiveServices/accounts/$script:AcctName"
 
     # Load pure functions by dot-sourcing in DryRun mode
@@ -21,20 +21,20 @@ BeforeAll {
         function global:Get-AzContext {
             return [pscustomobject]@{
                 Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
-                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+                Subscription = [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' }
             }
         }
     }
     if (-not (Get-Command Get-AzSubscription -ErrorAction SilentlyContinue)) {
         function global:Get-AzSubscription {
             param($SubscriptionId)
-            return @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+            return @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' })
         }
     }
 
     function script:New-FixtureApiResponder {
         $defs = @(
-            @{ Name = 'manufacturingoperatiof3hgu6'; Category = 'AppInsights'; Target = ''; AuthType = 'ApiKey'; IsDefault = $true; Created = '2026-10-26T19:31:31Z' }
+            @{ Name = 'contosoappinsights01'; Category = 'AppInsights'; Target = ''; AuthType = 'ApiKey'; IsDefault = $true; Created = '2026-10-26T19:31:31Z' }
             @{ Name = 'FoundryMCPServerpreview'; Category = 'RemoteTool'; Target = 'https://mcp.ai.azure.com'; AuthType = 'UserEntraToken'; IsDefault = $true; Created = '2026-11-11T15:54:24Z' }
             @{ Name = 'WorkIQ'; Category = 'RemoteA2A'; Target = 'https://workiq.svc.cloud.microsoft/a2a'; AuthType = 'OAuth2'; IsDefault = $true; Created = '2026-11-12T17:34:00Z' }
             @{ Name = 'MicrosoftLearn'; Category = 'RemoteTool'; Target = 'https://learn.microsoft.com/api/mcp'; AuthType = 'None'; IsDefault = $false; Created = '2026-11-12T18:17:58Z' }
@@ -150,7 +150,7 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
                 '/accounts/foundry-sample-account/connections\?api-version=2025-06-01$' {
                     return [pscustomobject]@{ value = $fx.AccountConns }
                 }
-                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' {
+                '/projects/contoso-support-project/connections\?api-version=2025-06-01$' {
                     return [pscustomobject]@{ value = $fx.ProjectConns }
                 }
                 '/toolboxes\?api-version=v1' {
@@ -165,13 +165,13 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
                 '/agents\?api-version=v1' {
                     return [pscustomobject]@{
                         data     = @([pscustomobject]@{
-                            name     = 'manufacturing-operations'
+                            name     = 'contoso-operations'
                             versions = [pscustomobject]@{ latest = [pscustomobject]@{ version = '11' } }
                         })
                         has_more = $false
                     }
                 }
-                '/agents/manufacturing-operations/versions\?api-version=v1' {
+                '/agents/contoso-operations/versions\?api-version=v1' {
                     return [pscustomobject]@{ data = $fx.AgentVersions; has_more = $false }
                 }
                 default { throw "Unexpected URI in test: $Uri" }
@@ -205,7 +205,7 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         $inv.connections.Count | Should -Be 5
         foreach ($c in $inv.connections) {
             $c.scopes | Should -Contain 'account'
-            $c.scopes | Should -Contain 'project:manufacturing-operations-agent'
+            $c.scopes | Should -Contain 'project:contoso-support-project'
         }
 
         # 2. Exactly one duplicateGroup: remotetool|https://mcp.ai.azure.com with members FoundryMCPServerpreview, FoundryMCPServerpreview2
@@ -222,14 +222,14 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         $byName['FoundryMCPServerpreview2'].health | Should -Be 'Connected'
         $byName['FoundryMCPServerpreview2'].disposition | Should -Be 'Keep'
         $byName['FoundryMCPServerpreview2'].references.activeCount | Should -Be 1
-        $byName['FoundryMCPServerpreview2'].references.active[0].path | Should -Be 'agent/manufacturing-operations@11 -> toolbox/finance-approvals@5'
+        $byName['FoundryMCPServerpreview2'].references.active[0].path | Should -Be 'agent/contoso-operations@11 -> toolbox/finance-approvals@5'
         $byName['FoundryMCPServerpreview2'].survivorCandidate | Should -BeNullOrEmpty
 
         # 4. MicrosoftLearn -> Keep (active via agent v11 -> toolbox v5)
         $byName['MicrosoftLearn'].health | Should -Be 'Connected'
         $byName['MicrosoftLearn'].disposition | Should -Be 'Keep'
         $byName['MicrosoftLearn'].references.activeCount | Should -Be 1
-        $byName['MicrosoftLearn'].references.active[0].path | Should -Be 'agent/manufacturing-operations@11 -> toolbox/finance-approvals@5'
+        $byName['MicrosoftLearn'].references.active[0].path | Should -Be 'agent/contoso-operations@11 -> toolbox/finance-approvals@5'
 
         # 5. FoundryMCPServerpreview -> Consolidate, survivorCandidate = FoundryMCPServerpreview2, active = 0, stale[0] = toolbox/finance-approvals@1
         $byName['FoundryMCPServerpreview'].disposition | Should -Be 'Consolidate'
@@ -245,9 +245,9 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         $byName['WorkIQ'].references.activeCount | Should -Be 0
         $byName['WorkIQ'].reason | Should -Be 'Not established (OAuth2 consent incomplete); referenced by toolbox/finance-approvals@1 tool work_iq_preview.'
 
-        # 7. manufacturingoperatiof3hgu6 (AppInsights) -> Keep via platform-default rule
-        $byName['manufacturingoperatiof3hgu6'].disposition | Should -Be 'Keep'
-        $byName['manufacturingoperatiof3hgu6'].references.activeCount | Should -Be 0
+        # 7. contosoappinsights01 (AppInsights) -> Keep via platform-default rule
+        $byName['contosoappinsights01'].disposition | Should -Be 'Keep'
+        $byName['contosoappinsights01'].references.activeCount | Should -Be 0
 
         # 8. toolboxes metadata and default != latest warning
         @($inv.toolboxes).Count | Should -Be 1
@@ -272,7 +272,7 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         $sumLines = @(Get-Content -LiteralPath $sumPath)
         $sumLines[0] | Should -Be "# Connection report: $($script:AcctName)"
         $sumLines[1] | Should -Match '^Headroom: 5/120 .* -> 4 after Retire, 3 after Retire\+Consolidate\.$'
-        @($sumLines | Where-Object { $_ -match '^Project manufacturing-operations-agent:' }).Count | Should -Be 1
+        @($sumLines | Where-Object { $_ -match '^Project contoso-support-project:' }).Count | Should -Be 1
         $sumLines[-1] | Should -Be 'Read-only run; no resources were modified.'
 
         # 12. connections.csv has 5 rows, keeps created, contains no lastUsed or ownerSignOff, and uses updated recommendedAction text
@@ -315,12 +315,12 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         foreach ($c in $inv.connections) { $byName[$c.name] = $c }
 
         $byName['WorkIQ'].references.stale.path | Should -Contain 'toolbox/finance-approvals@1'
-        $byName['WorkIQ'].references.stale.path | Should -Contain 'agent/manufacturing-operations@7 -> toolbox/finance-approvals@1'
-        $byName['WorkIQ'].references.stale.path | Should -Contain 'agent/manufacturing-operations@8 -> toolbox/finance-approvals@2'
+        $byName['WorkIQ'].references.stale.path | Should -Contain 'agent/contoso-operations@7 -> toolbox/finance-approvals@1'
+        $byName['WorkIQ'].references.stale.path | Should -Contain 'agent/contoso-operations@8 -> toolbox/finance-approvals@2'
         $byName['FoundryMCPServerpreview'].references.stale.path | Should -Contain 'toolbox/finance-approvals@1'
-        $byName['FoundryMCPServerpreview'].references.stale.path | Should -Contain 'agent/manufacturing-operations@7 -> toolbox/finance-approvals@1'
+        $byName['FoundryMCPServerpreview'].references.stale.path | Should -Contain 'agent/contoso-operations@7 -> toolbox/finance-approvals@1'
         $byName['MicrosoftLearn'].references.staleCount | Should -Be 1
-        $byName['MicrosoftLearn'].references.stale[0].path | Should -Be 'agent/manufacturing-operations@10 -> toolbox/finance-approvals@4'
+        $byName['MicrosoftLearn'].references.stale[0].path | Should -Be 'agent/contoso-operations@10 -> toolbox/finance-approvals@4'
     }
 
     It 'prints GET endpoints and makes no REST calls when -DryRun is specified' {
@@ -385,8 +385,8 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
             $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
             ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
         }
-        (& $getNormHash (Join-Path $curFolder 'connections.csv')) | Should -Be 'DB98F42AB41E2295DE2506E4C24EA05C04C103522A1E7A3069F6218140B4CFEF'
-        (& $getNormHash (Join-Path $curFolder 'inventory.json'))  | Should -Be 'EA8D7DEFFFDE24E414B5AE87D34DBC9C0878B8770DEA1C4F660A431221458A10'
+        (& $getNormHash (Join-Path $curFolder 'connections.csv')) | Should -Be '6B0F42531D6E32E34DCF51429A8C511D238CBEF2C2265A9A7F84BBDE7452468B'
+        (& $getNormHash (Join-Path $curFolder 'inventory.json'))  | Should -Be 'F952788EFD21C8D47F812272037AF7F11262A2FDC3ED3CEDE0082EE274A3B4F7'
     }
 
     It 'follows nextLink and @odata.nextLink in Get-HygienePagedList from HygieneCommon.ps1' {
@@ -449,8 +449,8 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         $script:ScanScript = Join-Path $PSScriptRoot '..\Invoke-FoundryHygieneScan.ps1'
         $script:SearchScript = Join-Path $PSScriptRoot '..\Get-SearchKnowledgeLeftovers.ps1'
         $global:AmendFx = @{
-            Account      = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-account-manufacturing-operation-resource.json') -Raw | ConvertFrom-Json
-            Projects     = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-projects-manufacturing-operation-resource.json') -Raw | ConvertFrom-Json
+            Account      = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-account-contoso-foundry-prod.json') -Raw | ConvertFrom-Json
+            Projects     = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-projects-contoso-foundry-prod.json') -Raw | ConvertFrom-Json
             AcctConns    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-connections-account.json') -Raw | ConvertFrom-Json
             ProjConns    = Get-Content -LiteralPath (Join-Path $script:AmendDir 'arm-connections-project.json') -Raw | ConvertFrom-Json
             SubAccounts  = Get-Content -LiteralPath (Join-Path $script:AmendDir 'subscription-cognitiveservices-accounts.json') -Raw | ConvertFrom-Json
@@ -475,23 +475,23 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         Mock Invoke-RestMethod {
             $fx = $global:AmendFx
             switch -Regex ($Uri) {
-                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
-                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
-                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
-                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
-                'services\.ai\.azure\.com/api/projects/manufacturing-operations-agent/toolboxes' { throw 'Response status code does not indicate success: 403 (Forbidden).' }
+                '/accounts/contoso-foundry-prod\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/contoso-foundry-prod/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/contoso-foundry-prod/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/contoso-support-project/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'services\.ai\.azure\.com/api/projects/contoso-support-project/toolboxes' { throw 'Response status code does not indicate success: 403 (Forbidden).' }
                 default { throw "Unexpected URI: $Uri" }
             }
         }
 
         $sharedOut = Join-Path $TestDrive 'shared-out'
         & $script:ScriptPath `
-            -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' `
-            -ResourceGroup  'rg-manufacturing-op-agent' `
-            -AccountName    'manufacturing-operation-resource' `
+            -SubscriptionId '11111111-1111-1111-1111-111111111111' `
+            -ResourceGroup  'rg-contoso-ai' `
+            -AccountName    'contoso-foundry-prod' `
             -OutputPath     $sharedOut
 
-        $connFolders = @(Get-ChildItem -Directory -Path (Join-Path $sharedOut 'connections') -Filter 'manufacturing-operation-resource-*' -ErrorAction SilentlyContinue)
+        $connFolders = @(Get-ChildItem -Directory -Path (Join-Path $sharedOut 'connections') -Filter 'contoso-foundry-prod-*' -ErrorAction SilentlyContinue)
         $connFolders.Count | Should -Be 1
         $connFolder = $connFolders[0].FullName
 
@@ -501,7 +501,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         $csvCols | Should -Not -Contain 'lastUsed'
         $csvCols | Should -Not -Contain 'ownerSignOff'
         foreach ($row in $csvRows) {
-            $row.project | Should -Be 'manufacturing-operations-agent'
+            $row.project | Should -Be 'contoso-support-project'
             $row.created | Should -Not -BeNullOrEmpty
             $row.recommendedAction | Should -Not -Match '^Delete'
         }
@@ -518,11 +518,11 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
             $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
             ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-', '')
         }
-        (& $getNormHash (Join-Path $connFolder 'connections.csv')) | Should -Be '61FC5A16487FE708F47198895686939CF85B888954A1760DC3BCEA6BF52E1EF1'
-        (& $getNormHash (Join-Path $connFolder 'inventory.json'))  | Should -Be '3F66AC6D8BE9E482E2FB5A24B42AF6B9CC26C944F5491F967D430B3D59CEB09A'
+        (& $getNormHash (Join-Path $connFolder 'connections.csv')) | Should -Be '3737A46A8461D67BDBAA38677BE75D668F631CA20BC475603975E61E1C2FB178'
+        (& $getNormHash (Join-Path $connFolder 'inventory.json'))  | Should -Be 'B7AD0865AB3938C23144132C2D6E58161F64168B0A51198B8EEA27480DB7ACB5'
 
         $sumLines = @(Get-Content -LiteralPath (Join-Path $connFolder 'summary.md'))
-        $sumLines[0] | Should -Be '# Connection report: manufacturing-operation-resource'
+        $sumLines[0] | Should -Be '# Connection report: contoso-foundry-prod'
     }
 
     It 'writes under connections/ and knowledge-base/ when run alone, and supports -ReportFolder' {
@@ -532,10 +532,10 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         Mock Invoke-RestMethod {
             $fx = $global:AmendFx
             switch -Regex ($Uri) {
-                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
-                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
-                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
-                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                '/accounts/contoso-foundry-prod\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/contoso-foundry-prod/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/contoso-foundry-prod/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/contoso-support-project/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
                 'services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
                 '/knowledgebases\?api-version=2026-04-01$' { return $fx.SearchKbs }
                 '/knowledgesources\?api-version=2026-04-01$' { return $fx.SearchKss }
@@ -549,22 +549,22 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
 
         $sameOut = Join-Path $TestDrive 'both-scripts-out'
         & $script:ScriptPath `
-            -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' `
-            -ResourceGroup  'rg-manufacturing-op-agent' `
-            -AccountName    'manufacturing-operation-resource' `
+            -SubscriptionId '11111111-1111-1111-1111-111111111111' `
+            -ResourceGroup  'rg-contoso-ai' `
+            -AccountName    'contoso-foundry-prod' `
             -OutputPath     $sameOut
         & $script:SearchScript `
-            -SearchServiceName 'manufacturing-operations-agent-srch-n3jw' `
+            -SearchServiceName 'contoso-search-prod' `
             -OutputPath        $sameOut
 
-        @(Get-ChildItem -Directory -Path (Join-Path $sameOut 'connections') -Filter 'manufacturing-operation-resource-*' -ErrorAction SilentlyContinue).Count | Should -Be 1
-        @(Get-ChildItem -Directory -Path (Join-Path $sameOut 'knowledge-base') -Filter 'manufacturing-operations-agent-srch-n3jw-*' -ErrorAction SilentlyContinue).Count | Should -Be 1
+        @(Get-ChildItem -Directory -Path (Join-Path $sameOut 'connections') -Filter 'contoso-foundry-prod-*' -ErrorAction SilentlyContinue).Count | Should -Be 1
+        @(Get-ChildItem -Directory -Path (Join-Path $sameOut 'knowledge-base') -Filter 'contoso-search-prod-*' -ErrorAction SilentlyContinue).Count | Should -Be 1
 
         $customConnDir = Join-Path $TestDrive 'custom-conn-folder'
         & $script:ScriptPath `
-            -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' `
-            -ResourceGroup  'rg-manufacturing-op-agent' `
-            -AccountName    'manufacturing-operation-resource' `
+            -SubscriptionId '11111111-1111-1111-1111-111111111111' `
+            -ResourceGroup  'rg-contoso-ai' `
+            -AccountName    'contoso-foundry-prod' `
             -ReportFolder   $customConnDir
         (Join-Path $customConnDir 'inventory.json') | Should -Exist
         (Join-Path $customConnDir 'connections.csv') | Should -Exist
@@ -652,11 +652,11 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         Mock Get-AzContext {
             [pscustomobject]@{
                 Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
-                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+                Subscription = [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' }
             }
         }
         Mock Get-AzSubscription {
-            @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+            @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' })
         }
         Mock Read-Host {
             throw 'Read-Host must not be called when -SubscriptionId is provided'
@@ -666,12 +666,12 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
             switch -Regex ($Uri) {
                 '/providers/Microsoft\.CognitiveServices/accounts\?api-version=2025-06-01$' { return $fx.SubAccounts }
                 '/providers/Microsoft\.Search/searchServices\?api-version=2025-05-01$' { return $fx.SubSearch }
-                '/accounts/tblackston-6132-micront-resource\?api-version=2025-06-01$' { throw 'Simulated ARM failure on tblackston-6132-micront-resource' }
-                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
-                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
-                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
-                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
-                'manufacturing-operation-resource\.services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
+                '/accounts/contoso-foundry-sandbox\?api-version=2025-06-01$' { throw 'Simulated ARM failure on contoso-foundry-sandbox' }
+                '/accounts/contoso-foundry-prod\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/contoso-foundry-prod/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/contoso-foundry-prod/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/contoso-support-project/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'contoso-foundry-prod\.services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
                 '/knowledgebases\?api-version=2026-04-01$' { return $fx.SearchKbs }
                 '/knowledgesources\?api-version=2026-04-01$' { return $fx.SearchKss }
                 '/indexes\?\$select=name&api-version=2026-04-01$' { return $fx.SearchIdxs }
@@ -683,19 +683,19 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         }
 
         $scanRoot = Join-Path $TestDrive 'scan-out'
-        $scanOutput = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $scanRoot)
+        $scanOutput = @(& $script:ScanScript -SubscriptionId '11111111-1111-1111-1111-111111111111' -OutputPath $scanRoot)
         Should -Invoke Read-Host -Times 0
 
         ($scanOutput -join "`n") | Should -Match ([regex]::Escape('This scan only reads. It does not change or delete anything.'))
-        ($scanOutput -join "`n") | Should -Match 'Scanning account \d+ of \d+: manufacturing-operation-resource'
+        ($scanOutput -join "`n") | Should -Match 'Scanning account \d+ of \d+: contoso-foundry-prod'
         ($scanOutput -join "`n") | Should -Match 'Open this file first\.'
 
         $scanDirs = @(Get-ChildItem -Directory -Path $scanRoot -Filter 'scan-*')
         $scanDirs.Count | Should -Be 1
         $scanFolder = $scanDirs[0].FullName
 
-        $connAcctDir = Join-Path $scanFolder 'connections' 'manufacturing-operation-resource'
-        $kbSrchDir   = Join-Path $scanFolder 'knowledge-base' 'manufacturing-operations-agent-srch-n3jw'
+        $connAcctDir = Join-Path $scanFolder 'connections' 'contoso-foundry-prod'
+        $kbSrchDir   = Join-Path $scanFolder 'knowledge-base' 'contoso-search-prod'
         (Join-Path $connAcctDir 'inventory.json') | Should -Exist
         (Join-Path $connAcctDir 'connections.csv') | Should -Exist
         (Join-Path $connAcctDir 'summary.md') | Should -Exist
@@ -715,9 +715,9 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         $scanSumText | Should -Match 'Review: the scan could not read enough to decide\.'
         $scanSumText | Should -Match 'In use: the knowledge source is attached to a knowledge base\.'
         $scanSumText | Should -Match 'Leftover: the knowledge source is not attached to any knowledge base\. This does not prove that nothing else queries its index\.'
-        $scanSumText | Should -Match 'manufacturing-operation-resource'
-        $scanSumText | Should -Match 'manufacturing-operations-agent-srch-n3jw'
-        $scanSumText | Should -Match 'tblackston-6132-micront-resource.*Failed'
+        $scanSumText | Should -Match 'contoso-foundry-prod'
+        $scanSumText | Should -Match 'contoso-search-prod'
+        $scanSumText | Should -Match 'contoso-foundry-sandbox.*Failed'
         $scanSumText | Should -Match 'inside that network'
         $scanSumText | Should -Not -Match '(?i)total headroom|combined headroom|240'
     }
@@ -729,7 +729,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
 
         # 1. PowerShell < 7
         Mock Get-HygienePSMajorVersion { 5 }
-        $outPs = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath (Join-Path $TestDrive 'fail-ps'))
+        $outPs = @(& $script:ScanScript -SubscriptionId '11111111-1111-1111-1111-111111111111' -OutputPath (Join-Path $TestDrive 'fail-ps'))
         $LASTEXITCODE | Should -Not -Be 0
         ($outPs -join "`n") | Should -Match 'PowerShell 7'
         ($outPs -join "`n") | Should -Match 'winget install'
@@ -738,7 +738,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         # 2. Az.Accounts missing
         Mock Get-HygienePSMajorVersion { 7 }
         Mock Get-Module { $null }
-        $outMod = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath (Join-Path $TestDrive 'fail-mod'))
+        $outMod = @(& $script:ScanScript -SubscriptionId '11111111-1111-1111-1111-111111111111' -OutputPath (Join-Path $TestDrive 'fail-mod'))
         $LASTEXITCODE | Should -Not -Be 0
         ($outMod -join "`n") | Should -Match 'Az\.Accounts'
         ($outMod -join "`n") | Should -Match 'Install-Module -Name Az\.Accounts'
@@ -747,7 +747,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         # 3. Not signed in
         Mock Get-Module { @([pscustomobject]@{ Name = 'Az.Accounts' }) }
         Mock Get-AzContext { $null }
-        $outCtx = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath (Join-Path $TestDrive 'fail-ctx'))
+        $outCtx = @(& $script:ScanScript -SubscriptionId '11111111-1111-1111-1111-111111111111' -OutputPath (Join-Path $TestDrive 'fail-ctx'))
         $LASTEXITCODE | Should -Not -Be 0
         ($outCtx -join "`n") | Should -Match 'Connect-AzAccount'
         Should -Invoke Invoke-RestMethod -Times 0
@@ -763,11 +763,11 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         Mock Get-AzContext {
             [pscustomobject]@{
                 Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
-                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+                Subscription = [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' }
             }
         }
         Mock Get-AzSubscription {
-            @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+            @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' })
         }
 
         # Run 1: -Report Connections
@@ -780,23 +780,23 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
             }
             switch -Regex ($Uri) {
                 '/providers/Microsoft\.CognitiveServices/accounts\?api-version=2025-06-01$' { return $fx.SubAccounts }
-                '/accounts/tblackston-6132-micront-resource\?api-version=2025-06-01$' { throw 'Simulated ARM failure on tblackston-6132-micront-resource' }
-                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
-                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
-                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
-                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
-                'manufacturing-operation-resource\.services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
+                '/accounts/contoso-foundry-sandbox\?api-version=2025-06-01$' { throw 'Simulated ARM failure on contoso-foundry-sandbox' }
+                '/accounts/contoso-foundry-prod\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/contoso-foundry-prod/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/contoso-foundry-prod/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/contoso-support-project/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'contoso-foundry-prod\.services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
                 default { throw "Unexpected URI in Connections-only scan: $Uri" }
             }
         }
 
         $connOnlyOut = Join-Path $TestDrive 'scan-conn-only'
-        & $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $connOnlyOut -Report Connections -ConnectionLimit 100
+        & $script:ScanScript -SubscriptionId '11111111-1111-1111-1111-111111111111' -OutputPath $connOnlyOut -Report Connections -ConnectionLimit 100
         $calledSearch | Should -BeFalse
         $connScanDir = @(Get-ChildItem -Directory -Path $connOnlyOut -Filter 'scan-*')[0].FullName
         (Join-Path $connScanDir 'connections') | Should -Exist
         (Join-Path $connScanDir 'knowledge-base') | Should -Not -Exist
-        $connInv = Get-Content -LiteralPath (Join-Path $connScanDir 'connections' 'manufacturing-operation-resource' 'inventory.json') -Raw | ConvertFrom-Json
+        $connInv = Get-Content -LiteralPath (Join-Path $connScanDir 'connections' 'contoso-foundry-prod' 'inventory.json') -Raw | ConvertFrom-Json
         $connInv.headroom.limit | Should -Be 100
         $connSumText = Get-Content -LiteralPath (Join-Path $connScanDir 'scan-summary.md') -Raw
         $connSumText | Should -Match 'Reports run: Connections\. Not run: KnowledgeBase\.'
@@ -824,7 +824,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         }
 
         $kbOnlyOut = Join-Path $TestDrive 'scan-kb-only'
-        & $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $kbOnlyOut -Report KnowledgeBase
+        & $script:ScanScript -SubscriptionId '11111111-1111-1111-1111-111111111111' -OutputPath $kbOnlyOut -Report KnowledgeBase
         $calledFoundry | Should -BeFalse
         $kbScanDir = @(Get-ChildItem -Directory -Path $kbOnlyOut -Filter 'scan-*')[0].FullName
         (Join-Path $kbScanDir 'knowledge-base') | Should -Exist
@@ -845,13 +845,13 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         Mock Get-AzContext {
             [pscustomobject]@{
                 Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
-                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+                Subscription = [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' }
             }
         }
         Mock Get-AzSubscription {
             @(
                 [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000099'; Name = 'Other-Sub' },
-                [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+                [pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' }
             )
         }
         $global:promptIdx = 0
@@ -881,7 +881,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
 
         # Single subscription auto-select (only prompts for report choice)
         Mock Get-AzSubscription {
-            @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+            @([pscustomobject]@{ Id = '11111111-1111-1111-1111-111111111111'; Name = 'Contoso-Sub' })
         }
         Mock Read-Host { return '3' }
         $singleOut = Join-Path $TestDrive 'scan-single-sub'
