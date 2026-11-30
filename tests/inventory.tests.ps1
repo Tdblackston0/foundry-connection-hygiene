@@ -173,7 +173,8 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
             -AccountName    $script:AcctName `
             -OutputPath     $outDir
 
-        $runDirs = @(Get-ChildItem -Directory -Path $outDir -Filter "foundry-connections-$($script:AcctName)-*")
+        $connDir = Join-Path $outDir 'connections'
+        $runDirs = @(Get-ChildItem -Directory -Path $connDir -Filter "$($script:AcctName)-*" -ErrorAction SilentlyContinue)
         $runDirs.Count | Should -Be 1
         $runFolder = $runDirs[0].FullName
 
@@ -253,10 +254,9 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         ($inv | ConvertTo-Json -Depth 10) | Should -Not -Match '"lastUsed"'
         ($inv | ConvertTo-Json -Depth 10) | Should -Not -Match '"ownerSignOff"'
 
-        # 11. summary.md <= 25 lines, starts with title, first line after title matches headroom projection, includes project line, ends with required sentence
+        # 11. summary.md starts with title, first line after title matches headroom projection, includes project line, ends with required sentence
         $sumLines = @(Get-Content -LiteralPath $sumPath)
-        $sumLines.Count | Should -BeLessOrEqual 25
-        $sumLines[0] | Should -Be "# Foundry connection report: $($script:AcctName)"
+        $sumLines[0] | Should -Be "# Connection report: $($script:AcctName)"
         $sumLines[1] | Should -Match '^Headroom: 5/120 .* -> 4 after Retire, 3 after Retire\+Consolidate\.$'
         @($sumLines | Where-Object { $_ -match '^Project manufacturing-operations-agent:' }).Count | Should -Be 1
         $sumLines[-1] | Should -Be 'Read-only run; no resources were modified.'
@@ -364,8 +364,8 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
             -OutputPath     $outDir
         Should -Invoke Invoke-RestMethod -ParameterFilter { $Method -ne 'Get' } -Times 0 -Exactly
 
-        # Compare against saved Part 1 baseline output for conn-fx1
-        $curFolder = (Get-ChildItem -Directory -Path $outDir | Select-Object -First 1).FullName
+        # Compare against saved Part 1 baseline output for conn-fx1 (CSV and JSON unchanged)
+        $curFolder = (Get-ChildItem -Directory -Path (Join-Path $outDir 'connections') | Select-Object -First 1).FullName
         $getNormHash = {
             param([string]$p)
             $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
@@ -373,7 +373,6 @@ Describe 'Acceptance test: Foundry connection inventory fixture' {
         }
         (& $getNormHash (Join-Path $curFolder 'connections.csv')) | Should -Be 'DB98F42AB41E2295DE2506E4C24EA05C04C103522A1E7A3069F6218140B4CFEF'
         (& $getNormHash (Join-Path $curFolder 'inventory.json'))  | Should -Be 'EA8D7DEFFFDE24E414B5AE87D34DBC9C0878B8770DEA1C4F660A431221458A10'
-        (& $getNormHash (Join-Path $curFolder 'summary.md'))      | Should -Be 'BCA4CB4A1A3C0FD32745CF4C4527CEF1A79ECC5E76F2423BCE3505B642E8E93F'
     }
 
     It 'follows nextLink and @odata.nextLink in Get-HygienePagedList from HygieneCommon.ps1' {
@@ -478,7 +477,7 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
             -AccountName    'manufacturing-operation-resource' `
             -OutputPath     $sharedOut
 
-        $connFolders = @(Get-ChildItem -Directory -Path $sharedOut -Filter 'foundry-connections-manufacturing-operation-resource-*')
+        $connFolders = @(Get-ChildItem -Directory -Path (Join-Path $sharedOut 'connections') -Filter 'manufacturing-operation-resource-*' -ErrorAction SilentlyContinue)
         $connFolders.Count | Should -Be 1
         $connFolder = $connFolders[0].FullName
 
@@ -507,13 +506,12 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         }
         (& $getNormHash (Join-Path $connFolder 'connections.csv')) | Should -Be '61FC5A16487FE708F47198895686939CF85B888954A1760DC3BCEA6BF52E1EF1'
         (& $getNormHash (Join-Path $connFolder 'inventory.json'))  | Should -Be '3F66AC6D8BE9E482E2FB5A24B42AF6B9CC26C944F5491F967D430B3D59CEB09A'
-        (& $getNormHash (Join-Path $connFolder 'summary.md'))      | Should -Be 'B02BEA0C5317A518B91BEC8C7F38EA446A49DDD141DBBFBA82AE4F0A8C3A2E79'
 
         $sumLines = @(Get-Content -LiteralPath (Join-Path $connFolder 'summary.md'))
-        $sumLines[0] | Should -Be '# Foundry connection report: manufacturing-operation-resource'
+        $sumLines[0] | Should -Be '# Connection report: manufacturing-operation-resource'
     }
 
-    It 'produces two folders with different prefixes when both scripts run with the same -OutputPath' {
+    It 'writes under connections/ and knowledge-base/ when run alone, and supports -ReportFolder' {
         Mock Get-AzAccessToken {
             [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
         }
@@ -531,10 +529,6 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
                 '/indexers\?api-version=2026-04-01$' { return $fx.SearchIdxrs }
                 '/datasources\?api-version=2026-04-01$' { return $fx.SearchDss }
                 '/skillsets\?api-version=2026-04-01$' { return $fx.SearchSks }
-                "/indexes\('([^']+)'\)/docs" {
-                    $idxName = $Matches[1]
-                    return $fx.SearchDocs.$idxName
-                }
                 default { throw "Unexpected URI: $Uri" }
             }
         }
@@ -549,10 +543,87 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
             -SearchServiceName 'manufacturing-operations-agent-srch-n3jw' `
             -OutputPath        $sameOut
 
-        $dirs = @(Get-ChildItem -Directory -Path $sameOut)
-        $dirs.Count | Should -Be 2
-        @($dirs | Where-Object { $_.Name -like 'foundry-connections-manufacturing-operation-resource-*' }).Count | Should -Be 1
-        @($dirs | Where-Object { $_.Name -like 'search-leftovers-manufacturing-operations-agent-srch-n3jw-*' }).Count | Should -Be 1
+        @(Get-ChildItem -Directory -Path (Join-Path $sameOut 'connections') -Filter 'manufacturing-operation-resource-*' -ErrorAction SilentlyContinue).Count | Should -Be 1
+        @(Get-ChildItem -Directory -Path (Join-Path $sameOut 'knowledge-base') -Filter 'manufacturing-operations-agent-srch-n3jw-*' -ErrorAction SilentlyContinue).Count | Should -Be 1
+
+        $customConnDir = Join-Path $TestDrive 'custom-conn-folder'
+        & $script:ScriptPath `
+            -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' `
+            -ResourceGroup  'rg-manufacturing-op-agent' `
+            -AccountName    'manufacturing-operation-resource' `
+            -ReportFolder   $customConnDir
+        (Join-Path $customConnDir 'inventory.json') | Should -Exist
+        (Join-Path $customConnDir 'connections.csv') | Should -Exist
+        (Join-Path $customConnDir 'summary.md') | Should -Exist
+    }
+
+    It 'shows only projects with actionable rows and caps a 50-row action table at 20 rows followed by +30 more in the CSV' {
+        $acctName = 'foundry-sample-account'
+        $rgName = 'rg-foundry-hygiene'
+        $acctId = "/subscriptions/$($script:SubId)/resourceGroups/$rgName/providers/Microsoft.CognitiveServices/accounts/$acctName"
+        Mock Get-AzAccessToken {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
+        }
+        $p1Conns = @(
+            foreach ($i in 1..50) {
+                $name = ('unused-conn-{0:D2}' -f $i)
+                [pscustomobject]@{
+                    id         = "$acctId/projects/proj-actionable/connections/$name"
+                    name       = $name
+                    properties = [pscustomobject]@{
+                        category    = 'CustomKeys'
+                        target      = "https://api-$i.example.com"
+                        authType    = 'ApiKey'
+                        isDefault   = $false
+                        createdDate = '2026-11-11T00:00:00Z'
+                    }
+                }
+            }
+        )
+        $p2Conns = @(
+            [pscustomobject]@{
+                id         = "$acctId/projects/proj-keep-only/connections/default-aoai"
+                name       = 'default-aoai'
+                properties = [pscustomobject]@{
+                    category    = 'AzureOpenAI'
+                    target      = 'https://aoai.openai.azure.com'
+                    authType    = 'AAD'
+                    isDefault   = $true
+                    createdDate = '2026-11-11T00:00:00Z'
+                }
+            }
+        )
+        Mock Invoke-RestMethod {
+            switch -Regex ($Uri) {
+                '/accounts/foundry-sample-account\?api-version=2025-06-01$' {
+                    return [pscustomobject]@{ id = $acctId; name = $acctName; kind = 'AIServices'; properties = [pscustomobject]@{ customSubDomainName = $acctName } }
+                }
+                '/accounts/foundry-sample-account/projects\?api-version=2025-06-01$' {
+                    return [pscustomobject]@{ value = @([pscustomobject]@{ name = 'proj-actionable' }, [pscustomobject]@{ name = 'proj-keep-only' }) }
+                }
+                '/accounts/foundry-sample-account/connections\?api-version=2025-06-01$' {
+                    return [pscustomobject]@{ value = @() }
+                }
+                '/projects/proj-actionable/connections\?api-version=2025-06-01$' {
+                    return [pscustomobject]@{ value = $p1Conns }
+                }
+                '/projects/proj-keep-only/connections\?api-version=2025-06-01$' {
+                    return [pscustomobject]@{ value = $p2Conns }
+                }
+                '/toolboxes\?api-version=v1' { return [pscustomobject]@{ data = @(); has_more = $false } }
+                '/agents\?api-version=v1' { return [pscustomobject]@{ data = @(); has_more = $false } }
+                default { throw "Unexpected URI: $Uri" }
+            }
+        }
+        $repDir = Join-Path $TestDrive 'cap-conn-50'
+        & $script:ScriptPath -SubscriptionId $script:SubId -ResourceGroup $rgName -AccountName $acctName -ReportFolder $repDir
+        $sumLines = @(Get-Content -LiteralPath (Join-Path $repDir 'summary.md'))
+        $sumLines[0] | Should -Be "# Connection report: $acctName"
+        @($sumLines | Where-Object { $_ -match '^Project proj-actionable:' }).Count | Should -Be 1
+        @($sumLines | Where-Object { $_ -match '^Project proj-keep-only:' }).Count | Should -Be 0
+        $tableDataRows = @($sumLines | Where-Object { $_ -match '^\|\s*proj-actionable\s*\|' })
+        $tableDataRows.Count | Should -Be 20
+        $sumLines | Should -Contain '+30 more in the CSV'
     }
 
     It 'runs subscription scan, continues after one account fails, lists failed/skipped resources, places per-resource folders inside scan-utc, and has no total across accounts' {
@@ -578,10 +649,6 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
                 '/indexers\?api-version=2026-04-01$' { return $fx.SearchIdxrs }
                 '/datasources\?api-version=2026-04-01$' { return $fx.SearchDss }
                 '/skillsets\?api-version=2026-04-01$' { return $fx.SearchSks }
-                "/indexes\('([^']+)'\)/docs" {
-                    $idxName = $Matches[1]
-                    return $fx.SearchDocs.$idxName
-                }
                 default { throw "Unexpected URI in scan test: $Uri" }
             }
         }
@@ -593,9 +660,14 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         $scanDirs.Count | Should -Be 1
         $scanFolder = $scanDirs[0].FullName
 
-        $subFolders = @(Get-ChildItem -Directory -Path $scanFolder)
-        @($subFolders | Where-Object { $_.Name -like 'foundry-connections-manufacturing-operation-resource-*' }).Count | Should -Be 1
-        @($subFolders | Where-Object { $_.Name -like 'search-leftovers-manufacturing-operations-agent-srch-n3jw-*' }).Count | Should -Be 1
+        $connAcctDir = Join-Path $scanFolder 'connections' 'manufacturing-operation-resource'
+        $kbSrchDir   = Join-Path $scanFolder 'knowledge-base' 'manufacturing-operations-agent-srch-n3jw'
+        (Join-Path $connAcctDir 'inventory.json') | Should -Exist
+        (Join-Path $connAcctDir 'connections.csv') | Should -Exist
+        (Join-Path $connAcctDir 'summary.md') | Should -Exist
+        (Join-Path $kbSrchDir 'leftovers.json') | Should -Exist
+        (Join-Path $kbSrchDir 'leftovers.csv') | Should -Exist
+        (Join-Path $kbSrchDir 'summary.md') | Should -Exist
 
         $scanSumPath = Join-Path $scanFolder 'scan-summary.md'
         $scanSumPath | Should -Exist

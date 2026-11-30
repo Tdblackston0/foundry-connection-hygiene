@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)]
     [string] $AccountName,
     [string] $OutputPath = './reports',
+    [string] $ReportFolder,
     [int] $ConnectionLimit = 120,
     [switch] $IncludeHistoricalVersions,
     [switch] $DryRun
@@ -578,7 +579,11 @@ $refResult = Resolve-ConnectionReferences -Connections $logical -ProjectsData $p
 $refResult.Warnings = @($refResult.Warnings) + @($projectErrors)
 $dispResult = Set-ConnectionDispositions -Connections $refResult.Connections -FailedProjects $failedProjects.ToArray() -ConnectionLimit $ConnectionLimit -RawCount $rawConns.Count -FailedProjectReasons $failedReasons
 
-$runDir = Join-Path $OutputPath ("foundry-connections-{0}-{1}" -f $AccountName, [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
+$runDir = if ($ReportFolder) {
+    $ReportFolder
+} else {
+    Join-Path (Join-Path $OutputPath 'connections') ("{0}-{1}" -f $AccountName, [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
+}
 [void](New-Item -ItemType Directory -Path $runDir -Force)
 $inventory = [ordered]@{
     run             = [ordered]@{
@@ -624,25 +629,32 @@ foreach ($d in @('Keep', 'Consolidate', 'Retire', 'Review')) {
     $counts[$d] = @($dispResult.Connections | Where-Object disposition -eq $d).Count
 }
 $projLines = @(
-    $dispResult.Connections | Group-Object project | Sort-Object Name | ForEach-Object {
-        $g = @($_.Group)
-        "Project $($_.Name): Keep=$(@($g | Where-Object disposition -eq 'Keep').Count), Consolidate=$(@($g | Where-Object disposition -eq 'Consolidate').Count), Retire=$(@($g | Where-Object disposition -eq 'Retire').Count), Review=$(@($g | Where-Object disposition -eq 'Review').Count)"
-    }
+    $dispResult.Connections |
+        Group-Object project |
+        Where-Object { @($_.Group | Where-Object { $_.disposition -in @('Retire', 'Consolidate', 'Review') }).Count -gt 0 } |
+        Sort-Object Name |
+        ForEach-Object {
+            $g = @($_.Group)
+            "Project $($_.Name): Keep=$(@($g | Where-Object disposition -eq 'Keep').Count), Consolidate=$(@($g | Where-Object disposition -eq 'Consolidate').Count), Retire=$(@($g | Where-Object disposition -eq 'Retire').Count), Review=$(@($g | Where-Object disposition -eq 'Review').Count)"
+        }
 )
 $actionRows = @(
     $dispResult.Connections |
         Where-Object { $_.disposition -in @('Retire', 'Consolidate') } |
         ForEach-Object { "| $($_.project) | $($_.name) | $($_.category) | $($_.target) | $($_.disposition) | $($_.survivorCandidate) | $($_.recommendedAction) | $($_.reason) |" }
 )
-if (-not $actionRows.Count) {
-    $actionRows = @('| _None_ | - | - | - | - | - | - | - |')
-}
+$tableLines = @(
+    Format-HygieneActionTable `
+        -HeaderLines @(
+            '| Project | Name | Category | Target | Disposition | SurvivorCandidate | RecommendedAction | Reason |',
+            '| --- | --- | --- | --- | --- | --- | --- | --- |'
+        ) `
+        -RowLines $actionRows `
+        -EmptyRow '| _None_ | - | - | - | - | - | - | - |'
+)
 $summaryLines = @(
-    "# Foundry connection report: $AccountName",
+    "# Connection report: $AccountName",
     "Headroom: $($h.current)/$($h.limit) logical connections ($($h.percentOfLimit)%, raw: $($h.currentRaw)) -> $($h.afterRetire) after Retire, $($h.afterRetireAndConsolidate) after Retire+Consolidate.",
     "Dispositions: Keep=$($counts.Keep), Consolidate=$($counts.Consolidate), Retire=$($counts.Retire), Review=$($counts.Review)"
-) + $projLines + @(
-    '| Project | Name | Category | Target | Disposition | SurvivorCandidate | RecommendedAction | Reason |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |'
-) + $actionRows + @($refResult.Warnings | ForEach-Object { "Warning: $_" }) + @('Read-only run; no resources were modified.')
+) + $projLines + $tableLines + @($refResult.Warnings | ForEach-Object { "Warning: $_" }) + @('Read-only run; no resources were modified.')
 $summaryLines | Set-Content -LiteralPath (Join-Path $runDir 'summary.md') -Encoding utf8

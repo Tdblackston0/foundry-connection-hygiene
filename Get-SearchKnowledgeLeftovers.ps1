@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)]
     [string] $SearchServiceName,
     [string] $OutputPath = './reports',
+    [string] $ReportFolder,
     [string] $ApiVersion = '2026-04-01',
     [switch] $DryRun
 )
@@ -248,7 +249,11 @@ foreach ($d in @('InUse', 'Leftover', 'Review')) {
     $counts[$d] = @($rows | Where-Object disposition -eq $d).Count
 }
 
-$runDir = Join-Path $OutputPath ("search-leftovers-{0}-{1}" -f $SearchServiceName, [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
+$runDir = if ($ReportFolder) {
+    $ReportFolder
+} else {
+    Join-Path (Join-Path $OutputPath 'knowledge-base') ("{0}-{1}" -f $SearchServiceName, [datetime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))
+}
 [void](New-Item -ItemType Directory -Path $runDir -Force)
 
 $payload = [ordered]@{
@@ -282,25 +287,24 @@ $csvOut = @(
 )
 $csvOut | Export-Csv -LiteralPath (Join-Path $runDir 'leftovers.csv') -NoTypeInformation -Encoding utf8
 
-$headerLines = @(
-    "# Search leftover report: $SearchServiceName",
-    "Leftover: $leftoverKs knowledge sources, $leftoverGen generated objects on $SearchServiceName.",
-    "Dispositions: InUse=$($counts.InUse), Leftover=$($counts.Leftover), Review=$($counts.Review)",
-    'Note: Search does not log query callers; confirm with the project owner before deleting any knowledge source or index.',
-    '| Type | Name | OwnerKnowledgeSource | Disposition | RecommendedAction |',
-    '| --- | --- | --- | --- | --- |'
-)
-$maxActionRows = [math]::Max(1, 20 - $headerLines.Count)
 $actionItems = @(
     $rows |
         Where-Object { $_.disposition -in @('Leftover', 'Review') } |
         ForEach-Object { "| $($_.type) | $($_.name) | $($_.ownerKnowledgeSource) | $($_.disposition) | $($_.recommendedAction) |" }
 )
-if (-not $actionItems.Count) {
-    $actionItems = @('| _None_ | - | - | - | - |')
-} elseif ($actionItems.Count -gt $maxActionRows) {
-    $keep = $maxActionRows - 1
-    $actionItems = @($actionItems[0..($keep - 1)]) + @("| ... | +$($actionItems.Count - $keep) more in leftovers.csv | - | - | - |")
-}
-$summaryLines = $headerLines + $actionItems
+$tableLines = @(
+    Format-HygieneActionTable `
+        -HeaderLines @(
+            '| Type | Name | OwnerKnowledgeSource | Disposition | RecommendedAction |',
+            '| --- | --- | --- | --- | --- |'
+        ) `
+        -RowLines $actionItems `
+        -EmptyRow '| _None_ | - | - | - | - |'
+)
+$summaryLines = @(
+    "# Knowledge-base report: $SearchServiceName",
+    "Leftover: $leftoverKs knowledge sources, $leftoverGen generated objects on $SearchServiceName.",
+    "Dispositions: InUse=$($counts.InUse), Leftover=$($counts.Leftover), Review=$($counts.Review)",
+    'Note: Search does not log query callers; confirm with the project owner before deleting any knowledge source or index.'
+) + $tableLines
 $summaryLines | Set-Content -LiteralPath (Join-Path $runDir 'summary.md') -Encoding utf8

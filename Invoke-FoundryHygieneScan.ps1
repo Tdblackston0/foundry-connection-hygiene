@@ -32,9 +32,9 @@ foreach ($acct in $cogAccounts) {
     }
     $rg = if ([string]$acct.id -match '/resourceGroups/([^/]+)/') { [string]$Matches[1] } else { '' }
     try {
-        & $connScript -SubscriptionId $SubscriptionId -ResourceGroup $rg -AccountName $acctName -OutputPath $scanDir
-        $latestFolder = Get-ChildItem -Directory -Path $scanDir -Filter "foundry-connections-$acctName-*" | Sort-Object Name -Descending | Select-Object -First 1
-        $inv = Get-Content -LiteralPath (Join-Path $latestFolder.FullName 'inventory.json') -Raw | ConvertFrom-Json
+        $acctReportFolder = Join-Path (Join-Path $scanDir 'connections') $acctName
+        & $connScript -SubscriptionId $SubscriptionId -ResourceGroup $rg -AccountName $acctName -ReportFolder $acctReportFolder
+        $inv = Get-Content -LiteralPath (Join-Path $acctReportFolder 'inventory.json') -Raw | ConvertFrom-Json
         $h = $inv.headroom
         $accountLines.Add("- ${acctName}: $($h.current)/$($h.limit) logical connections ($($h.percentOfLimit)%, raw: $($h.currentRaw)) -> $($h.afterRetire) after Retire, $($h.afterRetireAndConsolidate) after Retire+Consolidate.")
     } catch {
@@ -45,9 +45,9 @@ foreach ($acct in $cogAccounts) {
 foreach ($srch in $searchServices) {
     $srchName = [string]$srch.name
     try {
-        & $searchScript -SearchServiceName $srchName -OutputPath $scanDir
-        $latestFolder = Get-ChildItem -Directory -Path $scanDir -Filter "search-leftovers-$srchName-*" | Sort-Object Name -Descending | Select-Object -First 1
-        $rep = Get-Content -LiteralPath (Join-Path $latestFolder.FullName 'leftovers.json') -Raw | ConvertFrom-Json
+        $srchReportFolder = Join-Path (Join-Path $scanDir 'knowledge-base') $srchName
+        & $searchScript -SearchServiceName $srchName -ReportFolder $srchReportFolder
+        $rep = Get-Content -LiteralPath (Join-Path $srchReportFolder 'leftovers.json') -Raw | ConvertFrom-Json
         $s = $rep.summary
         $searchLines.Add("- ${srchName}: $($s.leftoverKnowledgeSources) leftover knowledge sources, $($s.leftoverGeneratedObjects) leftover generated objects (InUse=$($s.inUse), Leftover=$($s.leftover), Review=$($s.review)).")
     } catch {

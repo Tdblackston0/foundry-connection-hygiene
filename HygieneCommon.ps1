@@ -63,3 +63,30 @@ function Get-HygienePagedList {
     }
     return $items.ToArray()
 }
+
+function Format-HygieneActionTable {
+    param(
+        [Parameter(Mandatory)]
+        [string[]] $HeaderLines,
+        [AllowEmptyCollection()]
+        [string[]] $RowLines = @(),
+        [Parameter(Mandatory)]
+        [string] $EmptyRow
+    )
+    $out = [System.Collections.Generic.List[string]]::new()
+    foreach ($h in $HeaderLines) {
+        $out.Add($h)
+    }
+    if (-not $RowLines -or $RowLines.Count -eq 0) {
+        $out.Add($EmptyRow)
+        return $out.ToArray()
+    }
+    $limit = [math]::Min(20, $RowLines.Count)
+    foreach ($i in 0..($limit - 1)) {
+        $out.Add($RowLines[$i])
+    }
+    if ($RowLines.Count -gt 20) {
+        $out.Add("+$($RowLines.Count - 20) more in the CSV")
+    }
+    return $out.ToArray()
+}

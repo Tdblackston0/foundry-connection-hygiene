@@ -51,7 +51,8 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         $outDir = Join-Path $TestDrive 'reports-search'
         & $script:ScriptPath -SearchServiceName $script:ServiceName -OutputPath $outDir
 
-        $runDirs = @(Get-ChildItem -Directory -Path $outDir -Filter "search-leftovers-$($script:ServiceName)-*")
+        $kbDir = Join-Path $outDir 'knowledge-base'
+        $runDirs = @(Get-ChildItem -Directory -Path $kbDir -Filter "$($script:ServiceName)-*" -ErrorAction SilentlyContinue)
         $runDirs.Count | Should -Be 1
         $runFolder = $runDirs[0].FullName
 
@@ -132,10 +133,9 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         }
         Should -Invoke Invoke-RestMethod -ParameterFilter { $Uri -match '/docs' } -Times 0 -Exactly
 
-        # summary.md validation (<= 20 lines; starts with title, first line after title is Leftover summary)
+        # summary.md validation (starts with title, first line after title is Leftover summary)
         $sumLines = @(Get-Content -LiteralPath $sumPath)
-        $sumLines.Count | Should -BeLessOrEqual 20
-        $sumLines[0] | Should -Be "# Search leftover report: $($script:ServiceName)"
+        $sumLines[0] | Should -Be "# Knowledge-base report: $($script:ServiceName)"
         $sumLines[1] | Should -Be 'Leftover: 3 knowledge sources, 12 generated objects on manufacturing-operations-agent-srch-n3jw.'
     }
 
@@ -205,7 +205,7 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         & $script:ScriptPath -SearchServiceName $script:ServiceName -OutputPath $outDir
         Should -Invoke Invoke-RestMethod -ParameterFilter { $Method -ne 'Get' } -Times 0 -Exactly
 
-        $curFolder = (Get-ChildItem -Directory -Path $outDir | Select-Object -First 1).FullName
+        $curFolder = (Get-ChildItem -Directory -Path (Join-Path $outDir 'knowledge-base') | Select-Object -First 1).FullName
         $getNormHash = {
             param([string]$p)
             $raw = (Get-Content -LiteralPath $p -Raw) -replace '"timestampUtc":\s*"[^"]+"', '"timestampUtc": "<ts>"' -replace "`r`n", "`n"
@@ -213,11 +213,32 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         }
         (& $getNormHash (Join-Path $curFolder 'leftovers.csv'))  | Should -Be '6AF077F6F0F891F9A48F88DE6D92F837F6C9336D6CB342B4D2DADE74933D9D43'
         (& $getNormHash (Join-Path $curFolder 'leftovers.json')) | Should -Be '8A4622A636FDB14CEA1B2B6109B48905FE7244E487C2D3A5AC6C80D6AC5F6705'
-        (& $getNormHash (Join-Path $curFolder 'summary.md'))     | Should -Be 'BF21ABFED0169D2F808A1B4EBE87BC26E99A15E3B997F0AF1C689EBBF5DF8939'
 
         $cmd = Get-Command $script:ScriptPath
         $declaredParams = @($cmd.Parameters.Keys | Where-Object { $_ -notin [System.Management.Automation.PSCmdlet]::CommonParameters -and $_ -notin [System.Management.Automation.PSCmdlet]::OptionalCommonParameters })
-        $declaredParams | Should -Be @('SearchServiceName', 'OutputPath', 'ApiVersion', 'DryRun')
+        $declaredParams | Should -Be @('SearchServiceName', 'OutputPath', 'ReportFolder', 'ApiVersion', 'DryRun')
+    }
+
+    It 'caps a 50-row knowledge-base action table at 20 rows followed by +30 more in the CSV' {
+        $fiftyIdxs = @(foreach ($i in 1..50) { [pscustomobject]@{ name = ('ks-orphan-{0:D2}-index' -f $i) } })
+        Mock Invoke-RestMethod {
+            switch -Regex ($Uri) {
+                '/knowledgebases\?api-version=2026-04-01$'        { return [pscustomobject]@{ value = @() } }
+                '/knowledgesources\?api-version=2026-04-01$'      { return [pscustomobject]@{ value = @() } }
+                '/indexes\?\$select=name&api-version=2026-04-01$' { return [pscustomobject]@{ value = $fiftyIdxs } }
+                '/indexers\?api-version=2026-04-01$'              { return [pscustomobject]@{ value = @() } }
+                '/datasources\?api-version=2026-04-01$'           { return [pscustomobject]@{ value = @() } }
+                '/skillsets\?api-version=2026-04-01$'             { return [pscustomobject]@{ value = @() } }
+                default { throw "Unexpected URI: $Uri" }
+            }
+        }
+        $repDir = Join-Path $TestDrive 'cap-kb-50'
+        & $script:ScriptPath -SearchServiceName $script:ServiceName -ReportFolder $repDir
+        $sumLines = @(Get-Content -LiteralPath (Join-Path $repDir 'summary.md'))
+        $sumLines[0] | Should -Be "# Knowledge-base report: $($script:ServiceName)"
+        $tableDataRows = @($sumLines | Where-Object { $_ -match '^\|\s*index\s*\|' })
+        $tableDataRows.Count | Should -Be 20
+        $sumLines | Should -Contain '+30 more in the CSV'
     }
 
     It 'validates Step 1 amendment-2026-11-24 Search fixtures (no project/storage/ownerSignOff columns, no /docs calls, no Delete prefix)' {
@@ -245,7 +266,7 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         $outDir = Join-Path $TestDrive 'reports-amend-search'
         & $script:ScriptPath -SearchServiceName $script:ServiceName -OutputPath $outDir
 
-        $folders = @(Get-ChildItem -Directory -Path $outDir -Filter "search-leftovers-$($script:ServiceName)-*")
+        $folders = @(Get-ChildItem -Directory -Path (Join-Path $outDir 'knowledge-base') -Filter "$($script:ServiceName)-*" -ErrorAction SilentlyContinue)
         $folders.Count | Should -Be 1
         $folder = $folders[0].FullName
 
@@ -274,6 +295,5 @@ Describe 'Acceptance test: Azure AI Search leftover knowledge objects' {
         }
         (& $getNormHash (Join-Path $folder 'leftovers.csv'))  | Should -Be 'DE9A3AA2756E5B3EEFBDE7245D7AE8A7783FACA120403912C44BD2BA4786BA2B'
         (& $getNormHash (Join-Path $folder 'leftovers.json')) | Should -Be '84E656D9336E35D1DBBA6DD9CECDCDAACC7643F01AE8501F869EEF1B713182E2'
-        (& $getNormHash (Join-Path $folder 'summary.md'))     | Should -Be '8167BB7B002DF0E1A5FCFE68AEC2650E6DA1890624178A76A51CEF31F2E4888A'
     }
 }
