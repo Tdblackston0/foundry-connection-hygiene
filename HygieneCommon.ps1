@@ -1,4 +1,6 @@
-#Requires -Version 7.0
+function Get-HygienePSMajorVersion {
+    return [int]$PSVersionTable.PSVersion.Major
+}
 
 function Invoke-HygieneRest {
     param(

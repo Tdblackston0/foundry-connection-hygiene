@@ -17,6 +17,20 @@ BeforeAll {
             return [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
         }
     }
+    if (-not (Get-Command Get-AzContext -ErrorAction SilentlyContinue)) {
+        function global:Get-AzContext {
+            return [pscustomobject]@{
+                Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
+                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+            }
+        }
+    }
+    if (-not (Get-Command Get-AzSubscription -ErrorAction SilentlyContinue)) {
+        function global:Get-AzSubscription {
+            param($SubscriptionId)
+            return @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+        }
+    }
 
     function script:New-FixtureApiResponder {
         $defs = @(
@@ -632,6 +646,21 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         Mock Get-AzAccessToken {
             [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
         }
+        Mock Get-Module {
+            @([pscustomobject]@{ Name = 'Az.Accounts' })
+        }
+        Mock Get-AzContext {
+            [pscustomobject]@{
+                Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
+                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+            }
+        }
+        Mock Get-AzSubscription {
+            @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+        }
+        Mock Read-Host {
+            throw 'Read-Host must not be called when -SubscriptionId is provided'
+        }
         Mock Invoke-RestMethod {
             $fx = $global:AmendFx
             switch -Regex ($Uri) {
@@ -654,7 +683,12 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         }
 
         $scanRoot = Join-Path $TestDrive 'scan-out'
-        & $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $scanRoot
+        $scanOutput = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $scanRoot)
+        Should -Invoke Read-Host -Times 0
+
+        ($scanOutput -join "`n") | Should -Match ([regex]::Escape('This scan only reads. It does not change or delete anything.'))
+        ($scanOutput -join "`n") | Should -Match 'Scanning account \d+ of \d+: manufacturing-operation-resource'
+        ($scanOutput -join "`n") | Should -Match 'Open this file first\.'
 
         $scanDirs = @(Get-ChildItem -Directory -Path $scanRoot -Filter 'scan-*')
         $scanDirs.Count | Should -Be 1
@@ -672,9 +706,187 @@ Describe 'Acceptance test: 2026-11-24 amendment fixtures and subscription scan' 
         $scanSumPath = Join-Path $scanFolder 'scan-summary.md'
         $scanSumPath | Should -Exist
         $scanSumText = Get-Content -LiteralPath $scanSumPath -Raw
+        $scanSumText | Should -Match 'Reports run: Connections, KnowledgeBase\. Not run: none\.'
+        $scanSumText | Should -Match 'Contoso-Sub'
+        $scanSumText | Should -Match '## How to read this report'
+        $scanSumText | Should -Match 'Keep: used by a current agent or toolbox, or a platform default\.'
+        $scanSumText | Should -Match 'Consolidate: duplicates another connection to the same target\. The report names the one to keep\.'
+        $scanSumText | Should -Match 'Retire: nothing current uses it, or the connection was never completed\.'
+        $scanSumText | Should -Match 'Review: the scan could not read enough to decide\.'
+        $scanSumText | Should -Match 'In use: the knowledge source is attached to a knowledge base\.'
+        $scanSumText | Should -Match 'Leftover: the knowledge source is not attached to any knowledge base\. This does not prove that nothing else queries its index\.'
         $scanSumText | Should -Match 'manufacturing-operation-resource'
         $scanSumText | Should -Match 'manufacturing-operations-agent-srch-n3jw'
         $scanSumText | Should -Match 'tblackston-6132-micront-resource.*Failed'
+        $scanSumText | Should -Match 'inside that network'
         $scanSumText | Should -Not -Match '(?i)total headroom|combined headroom|240'
+    }
+
+    It 'prints fix command, exits non-zero, and makes no Azure call when a prerequisite check fails' {
+        $azureCalled = $false
+        Mock Get-AzAccessToken { $script:azureCalled = $true; throw 'Should not call Azure' }
+        Mock Invoke-RestMethod { $script:azureCalled = $true; throw 'Should not call Azure' }
+
+        # 1. PowerShell < 7
+        Mock Get-HygienePSMajorVersion { 5 }
+        $outPs = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath (Join-Path $TestDrive 'fail-ps'))
+        $LASTEXITCODE | Should -Not -Be 0
+        ($outPs -join "`n") | Should -Match 'PowerShell 7'
+        ($outPs -join "`n") | Should -Match 'winget install'
+        Should -Invoke Invoke-RestMethod -Times 0
+
+        # 2. Az.Accounts missing
+        Mock Get-HygienePSMajorVersion { 7 }
+        Mock Get-Module { $null }
+        $outMod = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath (Join-Path $TestDrive 'fail-mod'))
+        $LASTEXITCODE | Should -Not -Be 0
+        ($outMod -join "`n") | Should -Match 'Az\.Accounts'
+        ($outMod -join "`n") | Should -Match 'Install-Module -Name Az\.Accounts'
+        Should -Invoke Invoke-RestMethod -Times 0
+
+        # 3. Not signed in
+        Mock Get-Module { @([pscustomobject]@{ Name = 'Az.Accounts' }) }
+        Mock Get-AzContext { $null }
+        $outCtx = @(& $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath (Join-Path $TestDrive 'fail-ctx'))
+        $LASTEXITCODE | Should -Not -Be 0
+        ($outCtx -join "`n") | Should -Match 'Connect-AzAccount'
+        Should -Invoke Invoke-RestMethod -Times 0
+    }
+
+    It 'runs only selected -Report type, makes no requests to the unselected service type, creates no unselected folder, and marks unselected as not run with no zero counts' {
+        Mock Get-AzAccessToken {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
+        }
+        Mock Get-Module {
+            @([pscustomobject]@{ Name = 'Az.Accounts' })
+        }
+        Mock Get-AzContext {
+            [pscustomobject]@{
+                Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
+                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+            }
+        }
+        Mock Get-AzSubscription {
+            @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+        }
+
+        # Run 1: -Report Connections
+        $calledSearch = $false
+        Mock Invoke-RestMethod {
+            $fx = $global:AmendFx
+            if ($Uri -match 'Microsoft\.Search|\.search\.windows\.net') {
+                $calledSearch = $true
+                throw "Search endpoint must not be called when -Report Connections is used: $Uri"
+            }
+            switch -Regex ($Uri) {
+                '/providers/Microsoft\.CognitiveServices/accounts\?api-version=2025-06-01$' { return $fx.SubAccounts }
+                '/accounts/tblackston-6132-micront-resource\?api-version=2025-06-01$' { throw 'Simulated ARM failure on tblackston-6132-micront-resource' }
+                '/accounts/manufacturing-operation-resource\?api-version=2025-06-01$' { return $fx.Account }
+                '/accounts/manufacturing-operation-resource/projects\?api-version=2025-06-01$' { return $fx.Projects }
+                '/accounts/manufacturing-operation-resource/connections\?api-version=2025-06-01$' { return $fx.AcctConns }
+                '/projects/manufacturing-operations-agent/connections\?api-version=2025-06-01$' { return $fx.ProjConns }
+                'manufacturing-operation-resource\.services\.ai\.azure\.com/api/projects/' { throw '403 Forbidden' }
+                default { throw "Unexpected URI in Connections-only scan: $Uri" }
+            }
+        }
+
+        $connOnlyOut = Join-Path $TestDrive 'scan-conn-only'
+        & $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $connOnlyOut -Report Connections -ConnectionLimit 100
+        $calledSearch | Should -BeFalse
+        $connScanDir = @(Get-ChildItem -Directory -Path $connOnlyOut -Filter 'scan-*')[0].FullName
+        (Join-Path $connScanDir 'connections') | Should -Exist
+        (Join-Path $connScanDir 'knowledge-base') | Should -Not -Exist
+        $connInv = Get-Content -LiteralPath (Join-Path $connScanDir 'connections' 'manufacturing-operation-resource' 'inventory.json') -Raw | ConvertFrom-Json
+        $connInv.headroom.limit | Should -Be 100
+        $connSumText = Get-Content -LiteralPath (Join-Path $connScanDir 'scan-summary.md') -Raw
+        $connSumText | Should -Match 'Reports run: Connections\. Not run: KnowledgeBase\.'
+        $connSumText | Should -Match 'Knowledge base: not run \(not selected\)\.'
+        $connSumText | Should -Not -Match 'leftover knowledge sources'
+
+        # Run 2: -Report KnowledgeBase
+        $calledFoundry = $false
+        Mock Invoke-RestMethod {
+            $fx = $global:AmendFx
+            if ($Uri -match 'Microsoft\.CognitiveServices|\.services\.ai\.azure\.com') {
+                $calledFoundry = $true
+                throw "Foundry endpoint must not be called when -Report KnowledgeBase is used: $Uri"
+            }
+            switch -Regex ($Uri) {
+                '/providers/Microsoft\.Search/searchServices\?api-version=2025-05-01$' { return $fx.SubSearch }
+                '/knowledgebases\?api-version=2026-04-01$' { return $fx.SearchKbs }
+                '/knowledgesources\?api-version=2026-04-01$' { return $fx.SearchKss }
+                '/indexes\?\$select=name&api-version=2026-04-01$' { return $fx.SearchIdxs }
+                '/indexers\?api-version=2026-04-01$' { return $fx.SearchIdxrs }
+                '/datasources\?api-version=2026-04-01$' { return $fx.SearchDss }
+                '/skillsets\?api-version=2026-04-01$' { return $fx.SearchSks }
+                default { throw "Unexpected URI in KnowledgeBase-only scan: $Uri" }
+            }
+        }
+
+        $kbOnlyOut = Join-Path $TestDrive 'scan-kb-only'
+        & $script:ScanScript -SubscriptionId '06aff4fa-8d27-4a9e-81df-83d3d7b2573f' -OutputPath $kbOnlyOut -Report KnowledgeBase
+        $calledFoundry | Should -BeFalse
+        $kbScanDir = @(Get-ChildItem -Directory -Path $kbOnlyOut -Filter 'scan-*')[0].FullName
+        (Join-Path $kbScanDir 'knowledge-base') | Should -Exist
+        (Join-Path $kbScanDir 'connections') | Should -Not -Exist
+        $kbSumText = Get-Content -LiteralPath (Join-Path $kbScanDir 'scan-summary.md') -Raw
+        $kbSumText | Should -Match 'Reports run: KnowledgeBase\. Not run: Connections\.'
+        $kbSumText | Should -Match 'Connections: not run \(not selected\)\.'
+        $kbSumText | Should -Not -Match 'connections now'
+    }
+
+    It 'auto-selects when only one subscription exists and prompts for subscription and report choice when omitted' {
+        Mock Get-AzAccessToken {
+            [pscustomobject]@{ Token = (ConvertTo-SecureString 'mock-token' -AsPlainText -Force) }
+        }
+        Mock Get-Module {
+            @([pscustomobject]@{ Name = 'Az.Accounts' })
+        }
+        Mock Get-AzContext {
+            [pscustomobject]@{
+                Account      = [pscustomobject]@{ Id = 'user@contoso.com' }
+                Subscription = [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+            }
+        }
+        Mock Get-AzSubscription {
+            @(
+                [pscustomobject]@{ Id = '00000000-0000-0000-0000-000000000099'; Name = 'Other-Sub' },
+                [pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' }
+            )
+        }
+        $global:promptIdx = 0
+        Mock Read-Host {
+            $global:promptIdx++
+            if ($global:promptIdx -eq 1) { return '2' }
+            return '3'
+        }
+        Mock Invoke-RestMethod {
+            $fx = $global:AmendFx
+            switch -Regex ($Uri) {
+                '/providers/Microsoft\.Search/searchServices\?api-version=2025-05-01$' { return $fx.SubSearch }
+                '/knowledgebases\?api-version=2026-04-01$' { return $fx.SearchKbs }
+                '/knowledgesources\?api-version=2026-04-01$' { return $fx.SearchKss }
+                '/indexes\?\$select=name&api-version=2026-04-01$' { return $fx.SearchIdxs }
+                '/indexers\?api-version=2026-04-01$' { return $fx.SearchIdxrs }
+                '/datasources\?api-version=2026-04-01$' { return $fx.SearchDss }
+                '/skillsets\?api-version=2026-04-01$' { return $fx.SearchSks }
+                default { throw "Unexpected URI in interactive scan: $Uri" }
+            }
+        }
+        $interOut = Join-Path $TestDrive 'scan-interactive'
+        $outLines = @(& $script:ScanScript -OutputPath $interOut)
+        ($outLines -join "`n") | Should -Match '1\) Other-Sub'
+        ($outLines -join "`n") | Should -Match '2\) Contoso-Sub'
+        Should -Invoke Read-Host -Times 2
+
+        # Single subscription auto-select (only prompts for report choice)
+        Mock Get-AzSubscription {
+            @([pscustomobject]@{ Id = '06aff4fa-8d27-4a9e-81df-83d3d7b2573f'; Name = 'Contoso-Sub' })
+        }
+        Mock Read-Host { return '3' }
+        $singleOut = Join-Path $TestDrive 'scan-single-sub'
+        $singleLines = @(& $script:ScanScript -OutputPath $singleOut)
+        ($singleLines -join "`n") | Should -Match 'Using only available subscription: Contoso-Sub'
+        Remove-Variable -Name promptIdx -Scope Global -ErrorAction SilentlyContinue
     }
 }
