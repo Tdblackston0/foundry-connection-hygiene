@@ -79,6 +79,17 @@ When you run only one report type (`-Report Connections` or `-Report KnowledgeBa
 
 When a Foundry account or Azure AI Search service disables public network access (`publicNetworkAccess: Disabled`) and uses a private endpoint, data-plane requests from outside that virtual network return `403 Forbidden`. Run the scan from a machine, jump box, or self-hosted runner inside that private network with private DNS resolution for `*.privatelink.services.ai.azure.com`, `*.privatelink.cognitiveservices.azure.com`, and `*.privatelink.search.windows.net`.
 
+### When a project cannot be read
+
+When a project fails during connection collection, the report records what was observed under one of four failure kinds (and marks that project's connections as `Review` without blocking other projects):
+
+- **`http`**: The Azure or Foundry endpoint returned an HTTP error response (for example `403 Forbidden` or `404 Not Found`), including the step in flight, status code, reason phrase, and service message. A private-access hint is appended only when the response was `403` and the account has `publicNetworkAccess: Disabled`.
+- **`network`**: No HTTP response was received from the endpoint (for example DNS resolution failure, timeout, or TLS error).
+- **`token`**: `Get-AzAccessToken` failed to acquire an access token for the target resource (`https://management.azure.com/` or `https://ai.azure.com/`).
+- **`script`**: An unexpected error occurred inside the PowerShell script while processing project data (not an Azure API error).
+
+Row reasons in `connections.csv`, warnings in `summary.md`, and entries in `scan-summary.md` truncate long messages to 300 characters plus `…`. To read the complete untruncated message along with `project`, `step`, `kind`, `status`, and `url` (without query parameters), open the `failures` array in `connections/<accountName>/inventory.json`.
+
 ---
 
 ## 6. Running one report on its own

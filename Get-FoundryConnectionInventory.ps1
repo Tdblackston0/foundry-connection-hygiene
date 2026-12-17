@@ -455,8 +455,11 @@ function Set-ConnectionDispositions {
         } elseif ($failedHere.Count -gt 0) {
             $c.disposition = 'Review'
             $details = @($failedHere | Where-Object { $FailedProjectReasons.ContainsKey($_) } | ForEach-Object { $FailedProjectReasons[$_] })
-            $suffix = if ($details.Count -gt 0) { " ($($details -join '; '))" } else { '' }
-            $c.reason = "Collection failed for project(s): $($failedHere -join ', ')$suffix."
+            if ($details.Count -gt 0) {
+                $c.reason = $details -join ' '
+            } else {
+                $c.reason = "Collection failed for project(s): $($failedHere -join ', ')."
+            }
             $c.recommendedAction = 'Review after resolving project collection failure.'
         } elseif ($c.duplicateGroup -and $survivors[$c.duplicateGroup] -ne $c.name) {
             $c.disposition = 'Consolidate'
@@ -537,9 +540,13 @@ $projectsData = [System.Collections.Generic.List[object]]::new()
 $failedProjects = [System.Collections.Generic.List[string]]::new()
 $failedReasons = @{}
 $projectErrors = [System.Collections.Generic.List[string]]::new()
+$failures = [System.Collections.Generic.List[object]]::new()
+$accountPna = if ($account.PSObject.Properties['properties'] -and $account.properties -and $account.properties.PSObject.Properties['publicNetworkAccess']) { [string]$account.properties.publicNetworkAccess } else { '' }
 foreach ($p in $projects) {
     $pName = ([string]$p.name -split '/')[-1]
+    $currentStep = 'projectConnections'
     try {
+        $currentStep = 'projectConnections'
         foreach ($c in @(Get-HygienePagedList -Uri "$armBase/projects/$([uri]::EscapeDataString($pName))/connections?api-version=$script:ArmApiVersion" -ResourceUrl $armScope)) {
             $rawConns.Add((ConvertTo-HygieneConnection $c))
         }
@@ -549,13 +556,17 @@ foreach ($p in $projects) {
             $AccountName
         }
         $ep = "https://$sub.services.ai.azure.com/api/projects/$([uri]::EscapeDataString($pName))"
+        $currentStep = 'toolboxes'
         $tbs = @(Get-HygienePagedList -Uri "$ep/toolboxes?api-version=$script:AgentsApiVersion&limit=100" -ResourceUrl $aiScope -Field 'data')
         foreach ($tb in $tbs) {
+            $currentStep = 'toolboxVersions'
             $tbVers = @(Get-HygienePagedList -Uri "$ep/toolboxes/$([uri]::EscapeDataString([string]$tb.name))/versions?api-version=$script:AgentsApiVersion&limit=100" -ResourceUrl $aiScope -Field 'data')
             $tb | Add-Member -NotePropertyName versions -NotePropertyValue $tbVers -Force
         }
+        $currentStep = 'agents'
         $ags = @(Get-HygienePagedList -Uri "$ep/agents?api-version=$script:AgentsApiVersion&limit=100" -ResourceUrl $aiScope -Field 'data')
         foreach ($ag in $ags) {
+            $currentStep = 'agentVersions'
             $agVers = @(Get-HygienePagedList -Uri "$ep/agents/$([uri]::EscapeDataString([string]$ag.name))/versions?api-version=$script:AgentsApiVersion&limit=100" -ResourceUrl $aiScope -Field 'data')
             $ag | Add-Member -NotePropertyName versionList -NotePropertyValue $agVers -Force
         }
@@ -566,11 +577,44 @@ foreach ($p in $projects) {
         })
     } catch {
         $failedProjects.Add($pName)
-        $pna = if ($account.PSObject.Properties['properties'] -and $account.properties.PSObject.Properties['publicNetworkAccess']) { [string]$account.properties.publicNetworkAccess } else { '' }
-        $reasonDetail = if ($pna -eq 'Disabled') { 'data plane returned 403 Forbidden because account publicNetworkAccess is Disabled' } else { $_.Exception.Message.TrimEnd('.') }
-        $failedReasons[$pName] = $reasonDetail
-        $projectErrors.Add("Project '$pName': $reasonDetail.")
-        Write-Verbose "Project '$pName' collection failed: $reasonDetail"
+        $restFailure = $null
+        if ($_.Exception -and $_.Exception.Data -and $_.Exception.Data.Contains('HygieneRestFailure')) {
+            $restFailure = $_.Exception.Data['HygieneRestFailure']
+        }
+        $reasonPhrase = ''
+        $resourceUrl = ''
+        $scriptLine = 0
+        if ($null -ne $restFailure) {
+            $fullMsg = Get-HygieneServiceErrorMessage -Body ([string]$restFailure.body) -FallbackMessage ([string]$restFailure.message)
+            $failureRec = [ordered]@{
+                project = $pName
+                step    = $currentStep
+                kind    = [string]$restFailure.kind
+                status  = $restFailure.status
+                url     = [string]$restFailure.url
+                message = $fullMsg
+            }
+            $reasonPhrase = [string]$restFailure.reasonPhrase
+            $resourceUrl = [string]$restFailure.resourceUrl
+        } else {
+            $fullMsg = Get-HygieneServiceErrorMessage -Body '' -FallbackMessage ([string]$_.Exception.Message)
+            $failureRec = [ordered]@{
+                project = $pName
+                step    = $currentStep
+                kind    = 'script'
+                status  = $null
+                url     = ''
+                message = $fullMsg
+            }
+            if ($_.InvocationInfo -and $_.InvocationInfo.ScriptLineNumber) {
+                $scriptLine = [int]$_.InvocationInfo.ScriptLineNumber
+            }
+        }
+        $failures.Add([pscustomobject]$failureRec)
+        $sentence = Format-HygieneProjectFailure -Failure $failureRec -PublicNetworkAccess $accountPna -ReasonPhrase $reasonPhrase -ResourceUrl $resourceUrl -ScriptLine $scriptLine
+        $failedReasons[$pName] = $sentence
+        $projectErrors.Add($sentence)
+        Write-Verbose "Project '$pName' collection failed: $sentence"
     }
 }
 
@@ -599,6 +643,7 @@ $inventory = [ordered]@{
     toolboxes       = $refResult.Toolboxes
     duplicateGroups = $dispResult.DuplicateGroups
     warnings        = $refResult.Warnings
+    failures        = @($failures.ToArray())
 }
 $inventory | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $runDir 'inventory.json') -Encoding utf8
 $csvOut = @(
@@ -622,7 +667,7 @@ $csvOut = @(
         }
     }
 )
-$csvOut | Export-Csv -LiteralPath (Join-Path $runDir 'connections.csv') -NoTypeInformation -Encoding utf8
+$csvOut | Export-Csv -LiteralPath (Join-Path $runDir 'connections.csv') -Encoding utf8
 $h = $dispResult.Headroom
 $counts = @{}
 foreach ($d in @('Keep', 'Consolidate', 'Retire', 'Review')) {
