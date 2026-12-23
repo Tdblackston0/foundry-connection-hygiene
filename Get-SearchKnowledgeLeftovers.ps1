@@ -285,7 +285,7 @@ $csvOut = @(
         }
     }
 )
-$csvOut | Export-Csv -LiteralPath (Join-Path $runDir 'leftovers.csv') -NoTypeInformation -Encoding utf8
+$csvOut | Export-Csv -LiteralPath (Join-Path $runDir 'leftovers.csv') -Encoding utf8
 
 $actionItems = @(
     $rows |

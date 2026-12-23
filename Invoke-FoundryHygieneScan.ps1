@@ -110,15 +110,28 @@ if ($runConnections) {
                 $inv = Get-Content -LiteralPath (Join-Path $acctReportFolder 'inventory.json') -Raw | ConvertFrom-Json
                 $h = $inv.headroom
                 $accountLines.Add("- ${acctName}: $($h.current) connections now (limit $($h.limit)), $($h.afterRetire) after retiring unused, $($h.afterRetireAndConsolidate) after cleanup.")
-                $privWarnings = @($inv.warnings | Where-Object { [string]$_ -match 'publicNetworkAccess is Disabled' })
-                if ($privWarnings.Count -gt 0) {
-                    Write-Output "Could not read project data plane for $acctName because public network access is disabled on a private endpoint. Next step: run the scan from inside that network."
-                    $skippedOrFailed.Add("- $acctName (Partial): project data plane could not be read because public network access is disabled. Next step: run the scan from inside that network.")
+                $acctPna = if ($acct.PSObject.Properties['properties'] -and $acct.properties -and $acct.properties.PSObject.Properties['publicNetworkAccess']) { [string]$acct.properties.publicNetworkAccess } else { '' }
+                $invFailures = if ($inv.PSObject.Properties['failures'] -and $inv.failures) { @($inv.failures) } else { @() }
+                foreach ($f in $invFailures) {
+                    $projSentence = ''
+                    if ([string]$f.kind -eq 'script' -and $inv.PSObject.Properties['warnings'] -and $inv.warnings) {
+                        $scriptPrefix = "Project '$($f.project)': script error during $($f.step) (line "
+                        $matchedWarn = @($inv.warnings | Where-Object { ([string]$_).StartsWith($scriptPrefix) })
+                        if ($matchedWarn.Count -gt 0) {
+                            $projSentence = [string]$matchedWarn[0]
+                        }
+                    }
+                    if ([string]::IsNullOrWhiteSpace($projSentence)) {
+                        $projSentence = Format-HygieneProjectFailure -Failure $f -PublicNetworkAccess $acctPna
+                    }
+                    Write-Output $projSentence
+                    $skippedOrFailed.Add("- $acctName (Partial): $projSentence")
                 }
             } catch {
-                $errMsg = $_.Exception.Message.TrimEnd('.')
+                $errMsg = (Remove-HygieneSecrets -Text ([string]$_.Exception.Message)).TrimEnd('.')
+                $restFail = if ($_.Exception -and $_.Exception.Data -and $_.Exception.Data.Contains('HygieneRestFailure')) { $_.Exception.Data['HygieneRestFailure'] } else { $null }
                 $pna = if ($acct.PSObject.Properties['properties'] -and $acct.properties -and $acct.properties.PSObject.Properties['publicNetworkAccess']) { [string]$acct.properties.publicNetworkAccess } else { '' }
-                if ($pna -eq 'Disabled' -or $errMsg -match '(?i)private|publicNetworkAccess|403|Forbidden') {
+                if ($null -ne $restFail -and [string]$restFail.kind -eq 'http' -and [int]$restFail.status -eq 403 -and $pna -eq 'Disabled') {
                     Write-Output "Could not read $acctName ($errMsg). Next step: run the scan from inside that network."
                     $skippedOrFailed.Add("- $acctName (Failed): $errMsg. Next step: run the scan from inside that network.")
                 } else {
@@ -149,9 +162,10 @@ if ($runKnowledgeBase) {
                 $s = $rep.summary
                 $searchLines.Add("- ${srchName}: $($s.leftoverKnowledgeSources) leftover knowledge sources, $($s.leftoverGeneratedObjects) leftover generated objects (InUse=$($s.inUse), Leftover=$($s.leftover), Review=$($s.review)).")
             } catch {
-                $errMsg = $_.Exception.Message.TrimEnd('.')
+                $errMsg = (Remove-HygieneSecrets -Text ([string]$_.Exception.Message)).TrimEnd('.')
+                $restFail = if ($_.Exception -and $_.Exception.Data -and $_.Exception.Data.Contains('HygieneRestFailure')) { $_.Exception.Data['HygieneRestFailure'] } else { $null }
                 $pna = if ($srch.PSObject.Properties['properties'] -and $srch.properties -and $srch.properties.PSObject.Properties['publicNetworkAccess']) { [string]$srch.properties.publicNetworkAccess } else { '' }
-                if ($pna -eq 'Disabled' -or $errMsg -match '(?i)private|publicNetworkAccess|403|Forbidden') {
+                if ($null -ne $restFail -and [string]$restFail.kind -eq 'http' -and [int]$restFail.status -eq 403 -and $pna -eq 'Disabled') {
                     Write-Output "Could not read $srchName ($errMsg). Next step: run the scan from inside that network."
                     $skippedOrFailed.Add("- $srchName (Failed): $errMsg. Next step: run the scan from inside that network.")
                 } else {
